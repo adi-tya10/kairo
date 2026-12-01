@@ -1,5 +1,5 @@
-import App from "../page";
+import { redirect } from "next/navigation";
 
 export default function RegisterPage() {
-  return <App />;
+  redirect("/auth?mode=register");
 }

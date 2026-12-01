@@ -91,6 +91,20 @@ def _embed_with_gemini(text: str, api_key: str) -> list[float] | None:
     return None
 
 
+def _embed_with_fastembed(text: str) -> list[float] | None:
+    """Generates a 768-dim local semantic embedding via fastembed if installed."""
+    try:
+        from fastembed import TextEmbedding
+
+        model = TextEmbedding(model_name="BAAI/bge-base-en-v1.5")
+        vectors = list(model.embed([text]))
+        if vectors and len(vectors[0]) == 768:
+            return [round(float(x), 6) for x in vectors[0]]
+    except Exception as exc:
+        logger.warning(f"FastEmbed local embedding fallback unavailable: {exc}")
+    return None
+
+
 def generate_768_embedding(text: str) -> list[float]:
     """
     Generates a true semantic 768-dimensional float embedding vector.
@@ -113,12 +127,15 @@ def generate_768_embedding(text: str) -> list[float]:
         if gemini_vec and len(gemini_vec) == 768:
             return [round(x, 6) for x in gemini_vec]
 
-    # 2. In production, real embedding provider is mandatory (offline simulation only allowed in test/dev)
+    # 2. In production, try fastembed local 768-dim model before failing closed
     if settings.APP_ENV == "production" and not os.environ.get("PYTEST_CURRENT_TEST"):
-        logger.error("Production vector embedding requires a configured OPENAI_API_KEY or GEMINI_API_KEY provider.")
+        fastembed_vec = _embed_with_fastembed(text)
+        if fastembed_vec and len(fastembed_vec) == 768:
+            return fastembed_vec
+        logger.error("Production vector embedding requires OPENAI_API_KEY, GEMINI_API_KEY, or fastembed.")
         raise RuntimeError(
             "Vector embedding provider unavailable in production environment. "
-            "Please configure OPENAI_API_KEY or GEMINI_API_KEY."
+            "Please configure OPENAI_API_KEY, GEMINI_API_KEY, or fastembed."
         )
 
     # 3. Development/Testing Local Semantic Lexical Projection Model (768 dimensions simulation)

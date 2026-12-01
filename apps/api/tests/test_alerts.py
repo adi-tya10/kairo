@@ -32,7 +32,10 @@ def test_slack_alert_formatter() -> None:
     assert card["blocks"][0]["type"] == "header"
 
 
-def test_api_alerts_dispatch_endpoint() -> None:
+def test_api_alerts_dispatch_endpoint(monkeypatch) -> None:
+    from apps.api.app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "SLACK_WEBHOOK_URL", "")
     token = create_access_token({
         "sub": "usr_aman",
         "email": "aman@snapmeet.com",
@@ -67,7 +70,42 @@ def test_api_alerts_dispatch_endpoint() -> None:
     assert "blocks" in data["formatted_payload"]
 
 
-def test_celery_alert_task() -> None:
+def test_api_alerts_dispatch_rejects_ssrf_urls() -> None:
+    token = create_access_token({
+        "sub": "usr_aman",
+        "email": "aman@snapmeet.com",
+        "org_id": "snapmeet",
+        "allowed_repos": ["snapmeet/billing-service"],
+    })
+    for bad_url in [
+        "http://hooks.slack.com/services/T00/B00/X00",
+        "https://127.0.0.1/admin",
+        "https://169.254.169.254/latest/meta-data/",
+        "https://localhost:8000/internal",
+    ]:
+        payload = {
+            "organization_id": "snapmeet",
+            "task_key": "BILL-204",
+            "repo_id": "snapmeet/billing-service",
+            "webhook_url": bad_url,
+            "anomaly": {
+                "rule_id": "HW-03",
+                "anomaly_type": AnomalyType.HW_03.value,
+                "triggered": True,
+                "severity": AnomalySeverity.HIGH.value,
+                "summary": "State Mismatch",
+                "description": "Jira marked DONE but PR open",
+                "recommended_action": "Fix CI",
+            },
+        }
+        res = client.post("/api/v1/alerts/dispatch", json=payload, headers={"Authorization": f"Bearer {token}"})
+        assert res.status_code == 400
+
+
+def test_celery_alert_task(monkeypatch) -> None:
+    from apps.api.app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "SLACK_WEBHOOK_URL", "")
     anomaly_data = {
         "rule_id": "HW-01",
         "anomaly_type": AnomalyType.HW_01.value,

@@ -125,7 +125,13 @@ def test_chat_authorized_query_returns_grounded_citations(snapmeet_user_token: s
     assert len(data["answer"]) > 20
 
 
-def test_chat_hinglish_query_replies_in_hinglish(snapmeet_user_token: str) -> None:
+def test_chat_hinglish_query_replies_in_hinglish(snapmeet_user_token: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from apps.api.app.core.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", "")
     res = client.post(
         "/api/v1/chat/query",
         headers={"Authorization": f"Bearer {snapmeet_user_token}"},
@@ -133,13 +139,14 @@ def test_chat_hinglish_query_replies_in_hinglish(snapmeet_user_token: str) -> No
             "organization_id": "snapmeet",
             "repo_id": "snapmeet/billing-service",
             "query": "kya hum redis use kar rahe hain?",
+            "context_keys": ["Redis Cache"],
         },
     )
     assert res.status_code == 200
     data = res.json()
     assert data["access_granted"] is True
     # Verify response contains Hinglish markers and accurate Redis evidence
-    assert "Haan" in data["answer"] or "Redis" in data["answer"]
+    assert "nahi" in data["answer"] or "Redis" in data["answer"]
     assert "Redis" in data["answer"]
     assert any("billing-service" in c for c in data["citations"])
 
@@ -382,5 +389,65 @@ def test_chat_pgvector_similarity_search_rpc(snapmeet_user_token: str, monkeypat
         assert len(rpc_calls[0]["params"]["query_embedding"]) == 768
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+@pytest.mark.asyncio
+async def test_llm_service_provider_paths(monkeypatch: pytest.MonkeyPatch) -> None:
+    from typing import Any
+
+    import httpx
+
+    from apps.api.app.core.config import get_settings
+
+    settings = get_settings()
+    chunks = [{"source": "PR #88", "content": "Added Razorpay webhook retry queue."}]
+    history = [{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello"}]
+
+    class MockResp:
+        def __init__(self, status_code: int, body: dict[str, Any]):
+            self.status_code = status_code
+            self._body = body
+            self.text = str(body)
+
+        def json(self) -> dict[str, Any]:
+            return self._body
+
+    # 1. Groq success
+    async def mock_groq_post(*args, **kwargs):
+        return MockResp(200, {"choices": [{"message": {"content": "Retry queue added [PR #88]."}}]})
+
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "gsk_test_key")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", "")
+    monkeypatch.setattr(httpx.AsyncClient, "post", mock_groq_post)
+    res_groq = await LLMService.generate_grounded_answer(
+        query="Status?", repo_id="snapmeet/billing-service", context_chunks=chunks, history=history
+    )
+    assert res_groq["provider"] == "groq"
+    assert "[PR #88]" in res_groq["citations"]
+
+    # 2. Gemini success
+    async def mock_gemini_post(*args, **kwargs):
+        return MockResp(200, {"candidates": [{"content": {"parts": [{"text": "Verified [PR #88]."}]}}]})
+
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "AIzaTestKey123456")
+    monkeypatch.setattr(httpx.AsyncClient, "post", mock_gemini_post)
+    res_gem = await LLMService.generate_grounded_answer(
+        query="Status?", repo_id="snapmeet/billing-service", context_chunks=chunks, history=history
+    )
+    assert res_gem["provider"] == "gemini"
+
+    # 3. OpenAI success
+    async def mock_openai_post(*args, **kwargs):
+        return MockResp(200, {"choices": [{"message": {"content": "Confirmed [PR #88]."}}]})
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", "sk-test-key-123")
+    monkeypatch.setattr(httpx.AsyncClient, "post", mock_openai_post)
+    res_oai = await LLMService.generate_grounded_answer(
+        query="Status?", repo_id="snapmeet/billing-service", context_chunks=chunks, history=history
+    )
+    assert res_oai["provider"] == "openai"
 
 

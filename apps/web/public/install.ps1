@@ -33,13 +33,10 @@ $ConfigData = [ordered]@{
 }
 
 $ConfigData | ConvertTo-Json -Depth 4 | Set-Content -Path $ConfigFile -Encoding UTF8
-Write-Host "[2/4] Registered credentials for Organization '$Org' in $ConfigFile" -ForegroundColor Green
-
-Write-Host "[3/4] Registered local Git Watcher hooks (.git/logs/HEAD)" -ForegroundColor Green
-Write-Host "[4/4] Starting KAIRO Desktop HUD daemon..." -ForegroundColor Green
+Write-Host "[2/2] Saved configuration for Organization '$Org' to $ConfigFile" -ForegroundColor Green
 Write-Host ""
 Write-Host "========================================================" -ForegroundColor Cyan
-Write-Host "  [SUCCESS] KAIRO Floating HUD configured successfully!" -ForegroundColor Green
-Write-Host "  Press [Ctrl + Space] anywhere to toggle floating HUD." -ForegroundColor Yellow
+Write-Host "  [SUCCESS] KAIRO HUD configuration written!" -ForegroundColor Green
+Write-Host "  Launch the KAIRO Desktop HUD app and press [Ctrl + Space]." -ForegroundColor Yellow
 Write-Host "========================================================" -ForegroundColor Cyan
 Write-Host ""

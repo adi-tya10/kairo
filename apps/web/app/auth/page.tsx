@@ -174,8 +174,9 @@ function AuthPageContent() {
 
         const data = await res.json();
         localStorage.setItem("kairo_jwt_token", data.access_token);
-        if (data.user?.organization_id) {
-          localStorage.setItem("kairo_org_id", data.user.organization_id);
+        const orgId = data.organization_id || data.user?.organization_id;
+        if (orgId) {
+          localStorage.setItem("kairo_org_id", orgId);
         }
         router.push("/dashboard");
       } else {
@@ -197,8 +198,9 @@ function AuthPageContent() {
 
         const data = await res.json();
         localStorage.setItem("kairo_jwt_token", data.access_token);
-        if (data.organization?.id) {
-          localStorage.setItem("kairo_org_id", data.organization.id);
+        const orgId = data.organization_id || data.organization?.id;
+        if (orgId) {
+          localStorage.setItem("kairo_org_id", orgId);
         }
         router.push("/dashboard");
       }
@@ -214,8 +216,7 @@ function AuthPageContent() {
   };
 
   const handleGoogleLogin = () => {
-    setEmail("admin@snapmeet.com");
-    setPassword("KairoEnterprise2026!");
+    setError("Google Workspace SSO requires configuring OAuth client credentials in deployment settings. Please sign in with email and password.");
   };
 
   return (

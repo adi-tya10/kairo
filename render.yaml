@@ -43,6 +43,10 @@ services:
         generateValue: true
       - key: GROQ_API_KEY
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
       - key: SMTP_HOST
         value: smtp-relay.brevo.com
       - key: SMTP_PORT
@@ -52,7 +56,7 @@ services:
       - key: SMTP_PASSWORD
         sync: false
       - key: SMTP_FROM_EMAIL
-        value: "adityaeeshan5230@gmail.com"
+        value: "noreply@kairo.dev"
       - key: SMTP_FROM_NAME
         value: "KAIRO Team"
       - key: WEB_APP_URL

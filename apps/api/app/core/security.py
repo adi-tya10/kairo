@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import jwt
-from fastapi import Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
 
 from apps.api.app.core.config import get_settings
 from apps.api.app.core.errors import SignatureVerificationError
@@ -55,6 +55,18 @@ def get_current_user(
         allowed_repo_ids=[str(r) for r in payload.get("allowed_repos", [])],
         is_org_admin=bool(payload.get("is_org_admin", False)),
     )
+
+
+def require_org_admin(
+    current_user: UserPermissionProfile = Depends(get_current_user),
+) -> UserPermissionProfile:
+    """FastAPI dependency enforcing organization admin privileges."""
+    if not current_user.is_org_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Organization administrator privileges required.",
+        )
+    return current_user
 
 
 def hash_password(password: str) -> str:

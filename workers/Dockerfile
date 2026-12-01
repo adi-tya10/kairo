@@ -17,4 +17,4 @@ COPY cv_pipeline/ cv_pipeline/
 
 ENV PYTHONPATH="/app"
 
-CMD ["celery", "-A", "workers.celery_app", "worker", "--loglevel=info"]
+CMD ["celery", "-A", "workers.celery_app", "worker", "--loglevel=info", "-Q", "ingest,embeddings,alerts,diagram"]

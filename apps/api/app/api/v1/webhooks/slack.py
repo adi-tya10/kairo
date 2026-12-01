@@ -66,26 +66,7 @@ async def handle_slack_webhook(
     raw_body = await request.body()
     settings = get_settings()
 
-    # Parse JSON payload
-    try:
-        payload = json.loads(raw_body) if raw_body else {}
-    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Malformed JSON payload: {exc}",
-        ) from exc
-
-    # 1. Handle Slack URL Verification Handshake
-    if payload.get("type") == "url_verification":
-        challenge = payload.get("challenge", "")
-        logger.info("Slack url_verification challenge received and answered")
-        return Response(
-            content=json.dumps({"challenge": challenge}),
-            media_type="application/json",
-            status_code=status.HTTP_200_OK,
-        )
-
-    # 2. Enforce Mandatory Signature Verification in production and tests
+    # 1. Enforce Mandatory Signature Verification BEFORE parsing or answering url_verification
     if not x_slack_signature or not x_slack_request_timestamp:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -100,6 +81,25 @@ async def handle_slack_webhook(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=str(exc),
         ) from exc
+
+    # Parse JSON payload
+    try:
+        payload = json.loads(raw_body) if raw_body else {}
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Malformed JSON payload: {exc}",
+        ) from exc
+
+    # 2. Handle Slack URL Verification Handshake
+    if payload.get("type") == "url_verification":
+        challenge = payload.get("challenge", "")
+        logger.info("Slack url_verification challenge received and answered")
+        return Response(
+            content=json.dumps({"challenge": challenge}),
+            media_type="application/json",
+            status_code=status.HTTP_200_OK,
+        )
 
     # 3. Check feature flag
     if not settings.ENABLE_SLACK_INGESTION:
@@ -135,10 +135,15 @@ async def handle_slack_webhook(
             },
         )
     except (RuntimeError, ConnectionError, OSError) as exc:
-        logger.warning(
+        logger.error(
             f"Celery dispatch failed for Slack event {event_id}: {exc}",
             extra={"organization_id": target_org_id},
         )
+        if settings.APP_ENV == "production":
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Task queue temporarily unavailable.",
+            ) from exc
 
     return Response(
         content=json.dumps({

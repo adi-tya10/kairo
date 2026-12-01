@@ -1,14 +1,15 @@
-FROM node:18-alpine AS base
+FROM node:20-alpine AS base
 
 WORKDIR /app
+RUN corepack enable pnpm
 
-COPY apps/web/package.json apps/web/package-lock.json* ./
-RUN npm install
+COPY apps/web/package.json apps/web/pnpm-lock.yaml* ./
+RUN pnpm install --frozen-lockfile
 
 COPY apps/web/ ./
-RUN npm run build
+RUN pnpm build
 
 EXPOSE 3000
 ENV PORT=3000
 
-CMD ["npm", "run", "start"]
+CMD ["pnpm", "start"]

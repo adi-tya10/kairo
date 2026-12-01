@@ -6,7 +6,7 @@ Native floating developer HUD providing real-time work continuity context, git b
 
 By default, production builds connect to the deployed cloud API gateway:
 ```
-https://kairo-web-91or.onrender.com/api/v1
+https://kairo-api-ufca.onrender.com/api/v1
 ```
 
 ### Overriding the Target API Gateway

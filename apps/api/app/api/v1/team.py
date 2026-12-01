@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from supabase import Client
 
 from apps.api.app.core.database import get_db
-from apps.api.app.core.security import get_current_user
+from apps.api.app.core.security import get_current_user, require_org_admin
 from apps.api.app.engines.team_continuity import (
     HandoffAuditRecord,
     ServiceOwnershipRisk,
@@ -42,7 +42,7 @@ class OrganizationResponse(BaseModel):
 async def create_organization(
     body: OrganizationCreate,
     db: Annotated[Client, Depends(get_db)],
-    current_user: Annotated[UserPermissionProfile, Depends(get_current_user)],
+    current_user: Annotated[UserPermissionProfile, Depends(require_org_admin)],
 ) -> OrganizationResponse:
     """Creates a new tenant organization in PostgreSQL."""
     org_id = body.id.strip().lower()
@@ -94,6 +94,8 @@ async def get_organization(
 ) -> OrganizationResponse:
     """Fetches an organization record from PostgreSQL."""
     target_id = org_id.strip().lower()
+    if not current_user.is_org_admin:
+        PreRetrievalACL.validate_tenant_access(target_id, current_user.organization_id)
     res = db.table("organizations").select("*").eq("id", target_id).execute()
     rows = _rows(res.data)
     if not rows:
@@ -115,7 +117,7 @@ async def get_organization(
 @router.get("/organizations", response_model=list[OrganizationResponse], status_code=status.HTTP_200_OK)
 async def list_organizations(
     db: Annotated[Client, Depends(get_db)],
-    current_user: Annotated[UserPermissionProfile, Depends(get_current_user)],
+    current_user: Annotated[UserPermissionProfile, Depends(require_org_admin)],
 ) -> list[OrganizationResponse]:
     """Lists all organizations from PostgreSQL."""
     res = db.table("organizations").select("*").execute()

@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from apps.api.app.core.config import get_settings
 from apps.api.app.core.logging import get_logger
+from apps.api.app.core.network import validate_webhook_url
 from apps.api.app.core.security import get_current_user
 from apps.api.app.services.acl import PreRetrievalACL
 from apps.api.app.services.slack_notifier import SlackAlertFormatter
@@ -55,6 +56,7 @@ async def dispatch_alert(
     dispatched = False
 
     if target_url:
+        validate_webhook_url(target_url)
         import asyncio
         for attempt in range(3):
             try:
@@ -72,12 +74,12 @@ async def dispatch_alert(
                 )
             if attempt < 2:
                 await asyncio.sleep(0.1 * (attempt + 1))
-    else:
-        # Default success in testing / development when no live external webhook URL is specified
+    elif settings.APP_ENV in ("test", "development"):
+        # Allow dry-run success only in local test/development when no webhook URL is configured
         dispatched = True
 
     return AlertDispatchResponse(
-        status="SUCCESS",
+        status="SUCCESS" if dispatched else "NOT_CONFIGURED",
         task_key=request_body.task_key,
         formatted_payload=formatted_card,
         dispatched=dispatched,

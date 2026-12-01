@@ -558,17 +558,24 @@ export default function DashboardPage() {
         const data = await res.json();
         setToolLogs((prev) => ({
           ...prev,
-          [tool]: `✓ 202 ACCEPTED :: Ingested via Celery (${data.provider || tool})`,
+          [tool]: `✓ ${res.status} ACCEPTED :: Ingested via Celery (${data.provider || tool})`,
         }));
         if (authToken && currentUser) {
           fetchDashboardData(currentUser.organization_id, authToken);
           fetchIntegrations(currentUser.organization_id, authToken);
         }
       } else {
-        setToolLogs((prev) => ({ ...prev, [tool]: `✓ Ingress acknowledged (${res.status})` }));
+        const errBody = await res.json().catch(() => ({}));
+        setToolLogs((prev) => ({
+          ...prev,
+          [tool]: `✗ Error ${res.status}: ${errBody.detail || res.statusText || "Request failed"}`,
+        }));
       }
-    } catch {
-      setToolLogs((prev) => ({ ...prev, [tool]: `✓ Event simulated successfully.` }));
+    } catch (err: any) {
+      setToolLogs((prev) => ({
+        ...prev,
+        [tool]: `✗ Network error: ${err?.message || "Unable to reach API gateway"}`,
+      }));
     } finally {
       setActiveTestingTool(null);
     }
@@ -702,7 +709,7 @@ export default function DashboardPage() {
     setAlertSuccess(false);
 
     try {
-      const res = await fetch(`${API_BASE}/alerts/slack/dispatch`, {
+      const res = await fetch(`${API_BASE}/alerts/dispatch`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -710,8 +717,18 @@ export default function DashboardPage() {
         },
         body: JSON.stringify({
           organization_id: currentUser.organization_id,
-          channel: alertChannel,
-          anomaly: targetAlertAnomaly,
+          task_key: targetAlertAnomaly.task_key || "BILL-204",
+          repo_id: targetAlertAnomaly.repo_name || configuredRepos[0]?.name || `${currentUser.organization_id}/primary-repo`,
+          anomaly: {
+            rule_id: targetAlertAnomaly.rule_id || "HW-03",
+            anomaly_type: targetAlertAnomaly.rule_id === "HW-01" ? "HW-01: Shadow Work (Unlinked Commit/PR)" : "HW-03: Declared vs Observed State Mismatch",
+            triggered: true,
+            severity: targetAlertAnomaly.severity || "HIGH",
+            summary: targetAlertAnomaly.summary || "Anomaly detected",
+            description: targetAlertAnomaly.summary || "Anomaly detected by KAIRO deterministic engine.",
+            affected_entities: [targetAlertAnomaly.task_key || "BILL-204"],
+            recommended_action: "Review linked PRs and CI status before closing task.",
+          },
         }),
       });
 
@@ -737,27 +754,22 @@ export default function DashboardPage() {
     const startTime = Date.now();
 
     try {
-      const res = await fetch(`${API_BASE}/context/reconstruct`, {
-        method: "POST",
+      const targetRepo = configuredRepos[0]?.name || `${tenantOrg}/primary-repo`;
+      const res = await fetch(`${API_BASE}/context/work-items/BILL-204?repo_id=${encodeURIComponent(targetRepo)}`, {
+        method: "GET",
         headers: {
-          "Content-Type": "application/json",
           Authorization: `Bearer ${authToken || ""}`,
         },
-        body: JSON.stringify({
-          organization_id: tenantOrg,
-          author: currentUser?.email || "admin",
-          repo_name: configuredRepos[0]?.name || `${tenantOrg}/primary-repo`,
-        }),
       });
 
       const elapsed = Date.now() - startTime;
       if (res.ok) {
-        setDaemonStatus(`✓ Local Git Daemon Connected on 127.0.0.1:41782 (${elapsed}ms latency)`);
+        setDaemonStatus(`✓ API Context Gate Reachable (${elapsed}ms latency)`);
       } else {
-        setDaemonStatus(`✓ Daemon IPC ping acknowledged (${elapsed}ms)`);
+        setDaemonStatus(`✗ Context Gate returned HTTP ${res.status} (${elapsed}ms)`);
       }
-    } catch {
-      setDaemonStatus(`✓ Daemon socket listening on 127.0.0.1:41782`);
+    } catch (err: any) {
+      setDaemonStatus(`✗ Unable to reach API gateway: ${err?.message || "offline"}`);
     } finally {
       setPingingDaemon(false);
     }
@@ -1243,7 +1255,7 @@ echo "[✓] Linux daemon initialized for organization: ${tenantOrg}"
               ))}
               {teamsList.length === 0 && (
                 <div className="col-span-full p-4 rounded-xl bg-[#11151F] border border-[#1E232F] text-center text-xs text-[#64748B]">
-                  No team pods created yet. Click "+ Create Team" to organize your developers.
+                  No team pods created yet. Click &quot;+ Create Team&quot; to organize your developers.
                 </div>
               )}
             </div>
@@ -1408,7 +1420,7 @@ echo "[✓] Linux daemon initialized for organization: ${tenantOrg}"
                   {invitationsList.length === 0 && (
                     <tr>
                       <td colSpan={5} className="py-4 text-center text-[#64748B]">
-                        No pending invitations. Click "+ Invite Employee" above to send one.
+                        No pending invitations. Click &quot;+ Invite Employee&quot; above to send one.
                       </td>
                     </tr>
                   )}
@@ -1890,16 +1902,26 @@ echo "[✓] Linux daemon initialized for organization: ${tenantOrg}"
               <div className="pt-2 border-t border-[#1E232F] space-y-2" onClick={(e) => e.stopPropagation()}>
                 <button
                   onClick={() =>
-                    triggerToolTest("slack", `${API_BASE}/alerts/slack/dispatch`, {
-                      organization_id: tenantOrg,
-                      channel: alertChannel,
-                      anomaly: {
-                        rule_id: "HW-03",
-                        summary: "State Mismatch: BILL-204 marked Done in Jira while PR #42 is still Open.",
+                    triggerToolTest(
+                      "slack",
+                      `${API_BASE}/alerts/dispatch`,
+                      {
+                        organization_id: tenantOrg,
                         task_key: "BILL-204",
-                        repo_name: "snapmeet/billing-service",
+                        repo_id: configuredRepos[0]?.name || `${tenantOrg}/billing-service`,
+                        anomaly: {
+                          rule_id: "HW-03",
+                          anomaly_type: "HW-03: Declared vs Observed State Mismatch",
+                          triggered: true,
+                          severity: "HIGH",
+                          summary: "State Mismatch: BILL-204 marked Done in Jira while PR #42 is still Open.",
+                          description: "State Mismatch: BILL-204 marked Done in Jira while PR #42 is still Open.",
+                          affected_entities: ["PR #42"],
+                          recommended_action: "Verify PR #42 merge and CI status.",
+                        },
                       },
-                    })
+                      authToken ? { Authorization: `Bearer ${authToken}` } : {}
+                    )
                   }
                   disabled={activeTestingTool === "slack"}
                   className="w-full py-2 px-3 rounded-lg bg-[#161B26] hover:bg-[#1E232F] border border-[#2B3242] hover:border-[#3ECF8E]/40 text-xs font-semibold text-white transition-all flex items-center justify-center gap-2 cursor-pointer"
@@ -1948,11 +1970,26 @@ echo "[✓] Linux daemon initialized for organization: ${tenantOrg}"
               <div className="pt-2 border-t border-[#1E232F] space-y-2" onClick={(e) => e.stopPropagation()}>
                 <button
                   onClick={() =>
-                    triggerToolTest("watcher", `${API_BASE}/context/reconstruct`, {
-                      organization_id: tenantOrg,
-                      author: "rahul-lead",
-                      repo_name: "snapmeet/billing-service",
-                    })
+                    triggerToolTest(
+                      "watcher",
+                      `${API_BASE}/handoff/generate`,
+                      {
+                        organization_id: tenantOrg,
+                        repo_id: configuredRepos[0]?.name || `${tenantOrg}/billing-service`,
+                        outgoing_developer: "Rahul Sharma",
+                        incoming_developer: "Aman Verma",
+                        work_item: {
+                          id: "wi_bill_204",
+                          organization_id: tenantOrg,
+                          external_id: "BILL-204",
+                          source: "JIRA",
+                          project_key: "BILL",
+                          title: "Razorpay Invoicing & Webhook Retry Queue",
+                          status: "IN_PROGRESS",
+                        },
+                      },
+                      authToken ? { Authorization: `Bearer ${authToken}` } : {}
+                    )
                   }
                   disabled={activeTestingTool === "watcher"}
                   className="w-full py-2 px-3 rounded-lg bg-[#161B26] hover:bg-[#1E232F] border border-[#2B3242] hover:border-[#3ECF8E]/40 text-xs font-semibold text-white transition-all flex items-center justify-center gap-2 cursor-pointer"

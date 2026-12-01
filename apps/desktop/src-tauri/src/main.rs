@@ -132,12 +132,12 @@ pub fn detect_git_context(custom_path: Option<&str>) -> ActiveGitContext {
             detected_path: git_root.to_string_lossy().to_string(),
         }
     } else {
-        // Safe fallback default
+        // No git repository detected in current directory
         ActiveGitContext {
-            organization: "snapmeet".to_string(),
-            repo: "billing-service".to_string(),
-            branch: "feat/BILL-204-razorpay-retry".to_string(),
-            task_key: "BILL-204".to_string(),
+            organization: String::new(),
+            repo: String::new(),
+            branch: String::new(),
+            task_key: String::new(),
             is_git_repo: false,
             detected_path: start_dir.to_string_lossy().to_string(),
         }

@@ -4,7 +4,10 @@ Ensures secure client IP extraction for rate limiting and audit logging
 without allowing untrusted clients to spoof their IP via X-Forwarded-For.
 """
 
-from fastapi import Request
+import ipaddress
+from urllib.parse import urlparse
+
+from fastapi import HTTPException, Request, status
 
 
 def get_client_ip(request: Request, trusted_proxies: list[str] | str | None = None) -> str:
@@ -52,3 +55,34 @@ def get_client_ip(request: Request, trusted_proxies: list[str] | str | None = No
 
     # If all hops are in trusted set, return the original client (leftmost)
     return hops[0]
+
+
+def validate_webhook_url(url: str) -> None:
+    """
+    Validates outbound webhook URLs against SSRF attacks.
+    Requires HTTPS and rejects loopback, private, link-local, and metadata hosts.
+    """
+    parsed = urlparse(url.strip())
+    if parsed.scheme.lower() != "https" or not parsed.hostname:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Webhook URL must be a valid HTTPS URL.",
+        )
+
+    host = parsed.hostname.lower()
+    if host in {"localhost", "127.0.0.1", "::1", "0.0.0.0", "metadata.google.internal"}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Webhook URL cannot target internal or localhost hosts.",
+        )
+
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Webhook URL cannot target private or link-local IP ranges.",
+            )
+    except ValueError:
+        # Hostname is a domain name, not an IP literal
+        pass

@@ -6,7 +6,7 @@ from supabase import Client
 
 from apps.api.app.core.database import get_db
 from apps.api.app.core.logging import get_logger
-from apps.api.app.core.security import create_access_token, get_current_user
+from apps.api.app.core.security import create_access_token, get_current_user, require_org_admin
 from apps.api.app.services.email_service import EmailService
 from apps.api.app.services.identity_service import IdentityService
 from packages.schemas.identity import (
@@ -61,7 +61,7 @@ async def get_current_user_identity_context(
 @router.post("/identity/teams", response_model=Team, status_code=status.HTTP_201_CREATED)
 async def create_team(
     team_in: TeamCreate,
-    profile: Annotated[UserPermissionProfile, Depends(get_current_user)],
+    profile: Annotated[UserPermissionProfile, Depends(require_org_admin)],
 ) -> Team:
     return IdentityService.create_team(
         organization_id=profile.organization_id,
@@ -85,7 +85,7 @@ class AddTeamMemberRequest(BaseModel):
 async def add_member_to_team(
     team_id: str,
     body: AddTeamMemberRequest,
-    profile: Annotated[UserPermissionProfile, Depends(get_current_user)],
+    profile: Annotated[UserPermissionProfile, Depends(require_org_admin)],
 ) -> dict[str, str]:
     IdentityService.add_user_to_team(profile.organization_id, team_id, body.user_id)
     return {"status": "success", "message": f"User {body.user_id} added to team {team_id}"}
@@ -99,7 +99,7 @@ async def add_member_to_team(
 async def create_invitation(
     inv_in: InvitationCreate,
     background_tasks: BackgroundTasks,
-    profile: Annotated[UserPermissionProfile, Depends(get_current_user)],
+    profile: Annotated[UserPermissionProfile, Depends(require_org_admin)],
 ) -> Invitation:
     invitation = IdentityService.create_invitation(
         organization_id=profile.organization_id,
@@ -135,7 +135,7 @@ async def create_invitation(
 
 @router.get("/identity/invitations", response_model=list[Invitation], status_code=status.HTTP_200_OK)
 async def list_invitations(
-    profile: Annotated[UserPermissionProfile, Depends(get_current_user)],
+    profile: Annotated[UserPermissionProfile, Depends(require_org_admin)],
 ) -> list[Invitation]:
     return IdentityService.list_invitations(profile.organization_id)
 
@@ -177,6 +177,10 @@ async def list_organization_members(
     if db:
         try:
             res = db.table("users").select("*").eq("organization_id", profile.organization_id).execute()
+            perms_res = db.table("user_repo_permissions").select("user_id, repo_id").eq("organization_id", profile.organization_id).execute()
+            repos_by_user: dict[str, list[str]] = {}
+            for p in _rows(perms_res.data):
+                repos_by_user.setdefault(str(p.get("user_id", "")), []).append(str(p.get("repo_id", "")))
             for u in _rows(res.data):
                 uid = str(u["id"])
                 teams = IdentityService.get_user_teams(profile.organization_id, uid)
@@ -187,8 +191,8 @@ async def list_organization_members(
                     "email": u.get("email", ""),
                     "role": "ADMIN" if u.get("is_org_admin") else "DEVELOPER",
                     "is_org_admin": bool(u.get("is_org_admin", False)),
-                    "allowed_repos": [f"{profile.organization_id}/billing-service"],
-                    "status": "ACTIVE",
+                    "allowed_repos": repos_by_user.get(uid, []),
+                    "status": u.get("status") or "ACTIVE",
                     "teams": teams,
                     "external_identities": ext,
                 })
@@ -278,7 +282,7 @@ async def list_devices(
 @router.post("/identity/devices/{device_id}/revoke", status_code=status.HTTP_200_OK)
 async def revoke_device(
     device_id: str,
-    profile: Annotated[UserPermissionProfile, Depends(get_current_user)],
+    profile: Annotated[UserPermissionProfile, Depends(require_org_admin)],
 ) -> dict[str, str]:
     success = IdentityService.revoke_device(profile.organization_id, device_id)
     if not success:
@@ -336,13 +340,14 @@ async def exchange_device_authorization_code(body: ExchangeCodeRequest) -> dict[
 
     user_id = record["user_id"]
     org_id = record["organization_id"]
+    ctx = IdentityService.get_user_identity_context(user_id=user_id, organization_id=org_id)
 
     token = create_access_token({
         "sub": user_id,
         "org_id": org_id,
-        "email": f"{user_id}@{org_id}.com",
-        "is_org_admin": False,
-        "allowed_repos": [f"{org_id}/primary-repo"],
+        "email": ctx.email or f"{user_id}@{org_id}.com",
+        "is_org_admin": ctx.role == "ADMIN",
+        "allowed_repos": ctx.allowed_repos,
     })
 
     return {

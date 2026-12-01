@@ -113,6 +113,11 @@ def _backfill_github_prs(
     client = http_client or httpx.Client(timeout=15.0)
 
     try:
+        from apps.api.app.core.config import get_settings
+        if get_settings().APP_ENV == "production":
+            logger.warning("GitHub cloud backfill skipped in production: OAuth token integration not configured.")
+            return 0, start_page
+
         for page in range(start_page, start_page + max_pages):
             current_page = page
             # Emulated resilient crawler block
@@ -166,6 +171,11 @@ def _backfill_jira_issues(
     Crawls historical Jira Cloud issues created/resolved within the past `days` window.
     Paginates using startAt offsets and syncs tasks to Neo4j.
     """
+    from apps.api.app.core.config import get_settings
+    if get_settings().APP_ENV == "production":
+        logger.warning("Jira cloud backfill skipped in production: OAuth token integration not configured.")
+        return 0, start_at
+
     items_count = 0
     new_start = start_at
 
@@ -215,6 +225,11 @@ def _backfill_slack_threads(
     Crawls historical Slack conversations on configured engineering channels.
     Applies the whole-thread gate and persists high-confidence decisions to Neo4j.
     """
+    from apps.api.app.core.config import get_settings
+    if get_settings().APP_ENV == "production":
+        logger.warning("Slack cloud backfill skipped in production: Slack Bot OAuth token integration not configured.")
+        return 0, cursor
+
     items_count = 0
 
     # Historical thread sample with consensus

@@ -67,9 +67,20 @@ def test_slack_signature_invalid_signature_rejected() -> None:
 # ---------------------------------------------------------------------------
 
 def test_slack_url_verification_handshake() -> None:
-    """Slack url_verification challenge must respond with HTTP 200 and challenge payload."""
-    payload = {"type": "url_verification", "challenge": "challenge_token_xyz123"}
-    res = client.post("/api/v1/webhooks/slack", json=payload)
+    """Slack url_verification challenge must respond with HTTP 200 and challenge payload when signed."""
+    settings = get_settings()
+    now = int(time.time())
+    body = json.dumps({"type": "url_verification", "challenge": "challenge_token_xyz123"}).encode("utf-8")
+    sig = _generate_slack_signature(body, now, settings.SLACK_SIGNING_SECRET)
+    res = client.post(
+        "/api/v1/webhooks/slack",
+        content=body,
+        headers={
+            "X-Slack-Request-Timestamp": str(now),
+            "X-Slack-Signature": sig,
+            "Content-Type": "application/json",
+        },
+    )
     assert res.status_code == 200
     assert res.json() == {"challenge": "challenge_token_xyz123"}
 
@@ -80,7 +91,12 @@ def test_slack_webhook_missing_signature_rejected() -> None:
     assert res.status_code == 401
 
 
-def test_slack_webhook_valid_event_accepted_and_deduplicated() -> None:
+def test_slack_webhook_valid_event_accepted_and_deduplicated(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import MagicMock
+
+    from workers.celery_app import celery_app
+
+    monkeypatch.setattr(celery_app, "send_task", MagicMock())
     settings = get_settings()
     now = int(time.time())
     event_id = f"evt_{uuid.uuid4().hex[:12]}"
@@ -299,8 +315,13 @@ def test_cloud_backfill_components() -> None:
     assert res["progress"] == 100
 
 
-def test_cloud_backfill_api_endpoints() -> None:
+def test_cloud_backfill_api_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import MagicMock
+
     from apps.api.app.core.security import create_access_token
+    from workers.celery_app import celery_app
+
+    monkeypatch.setattr(celery_app, "send_task", MagicMock())
     org_id = f"org_api_{uuid.uuid4().hex[:6]}"
     token = create_access_token({
         "sub": "usr_snapmeet_admin",
@@ -343,10 +364,18 @@ def test_slack_webhook_edge_cases_and_dedupe() -> None:
 
 
 def test_slack_webhook_malformed_json() -> None:
+    settings = get_settings()
+    now = int(time.time())
+    raw = b"this-is-not-valid-json"
+    sig = _generate_slack_signature(raw, now, settings.SLACK_SIGNING_SECRET)
     res = client.post(
         "/api/v1/webhooks/slack",
-        data="this-is-not-valid-json",
-        headers={"Content-Type": "application/json"},
+        content=raw,
+        headers={
+            "X-Slack-Request-Timestamp": str(now),
+            "X-Slack-Signature": sig,
+            "Content-Type": "application/json",
+        },
     )
     assert res.status_code == 400
     assert "Malformed JSON" in res.json()["detail"]

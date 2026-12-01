@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.1] - 2026-12-01
+
+### Security & Access Control
+- **Admin RBAC & Tenant Isolation:** Added `require_org_admin` FastAPI dependency in `apps/api/app/core/security.py` and enforced it on `identity.py` (`/identity/teams`, `/identity/teams/{id}/members`, `/identity/invitations`, `/identity/devices/{id}/revoke`) and `team.py` (`/team/organizations*`).
+- **SSRF Protection on Alert Webhooks:** Added `validate_webhook_url` in `apps/api/app/core/network.py` requiring HTTPS and blocking private/loopback/link-local IPs in `alerts.py` and `workers/tasks/alerts.py`; removed fake `dispatched=True` fallback in production when no webhook URL is configured.
+- **Tenant Isolation Hardening on `match_embeddings`:** Added `db/migrations/007_harden_match_embeddings.sql` rejecting empty/NULL `filter_organization_id` in the `SECURITY DEFINER` RPC.
+- **Desktop HUD XSS Remediation:** Removed `rehype-raw` from `apps/desktop/src/components/MarkdownRenderer.tsx` and `apps/desktop/package.json`.
+- **Frontend Dependency Upgrades:** Upgraded `next` and `eslint-config-next` to `15.5.28` in `apps/web` and `vite` to `6.4.6` in `apps/desktop` to resolve critical/high CVEs.
+- **Slack Signature Verification Order:** Enforced HMAC signature verification before `url_verification` challenge handling in `apps/api/app/api/v1/webhooks/slack.py` and fail-closed `503` on broker failure in production.
+
+### Fixed & Changed
+- **Celery Queue Consumption & Redis Fail-Fast:** Added `-Q ingest,embeddings,alerts,diagram` to `apps/api/start.sh` and `workers/Dockerfile`; configured bounded socket timeouts and `max_retries=0` on `send_task` in `workers/celery_app.py`.
+- **Desktop & Web Contract Alignment:** Fixed `VITE_KAIRO_API_URL` in `apps/desktop` (`.env.production`, `.env.example`, `App.tsx`, `ChatAssistant.tsx`) to target `kairo-api-ufca.onrender.com/api/v1`; fixed `dashboard/page.tsx` alert dispatch (`/alerts/dispatch`), removed nonexistent `/context/reconstruct` & fake success handlers, fixed `auth/page.tsx` `organization_id` parsing and removed hardcoded demo credentials on Google login, and wired `/register` & `/onboarding` redirects.
+- **Identity & Backfill Hardening:** Queried real `user_repo_permissions` in `list_organization_members` and `exchange_device_authorization_code`; gated emulated backfill samples in `workers/tasks/backfill_task.py` out of production; added `fastembed` production fallback in `workers/tasks/embeddings.py`; removed hardcoded SnapMeet fallback in `apps/desktop/src-tauri/src/main.rs`.
+- **CI/Tooling Parity:** Added `apps/web/.eslintrc.json`, added `Pillow>=10.0.0` to `apps/api/requirements.txt`, standardized `apps/web/Dockerfile` and `.github/workflows/ci.yml` on Node 20 + `pnpm`, updated default `SMTP_FROM_EMAIL` to `noreply@kairo.dev`, and removed duplicate `/diagrams/parse` spec from `docs/03-api-and-contracts/rest-endpoints.md`.
+
+---
+
 ## [1.3.0] - 2026-09-11
 
 ### Security & Access Control (P1 & P2 Remediations)

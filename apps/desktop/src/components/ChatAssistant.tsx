@@ -21,7 +21,7 @@ import {
 
 const API_BASE: string =
   (import.meta.env.VITE_KAIRO_API_URL as string) ||
-  "https://kairo-web-91or.onrender.com/api/v1";
+  "https://kairo-api-ufca.onrender.com/api/v1";
 
 interface ChatAssistantProps {
   organizationId: string;

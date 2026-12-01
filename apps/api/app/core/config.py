@@ -112,7 +112,7 @@ class Settings(BaseSettings):
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
-    SMTP_FROM_EMAIL: str = "adityaeeshan5230@gmail.com"
+    SMTP_FROM_EMAIL: str = "noreply@kairo.dev"
     SMTP_FROM_NAME: str = "KAIRO Team"
     WEB_APP_URL: str = "https://kairo-web-91or.onrender.com"
 

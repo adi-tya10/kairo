@@ -23,6 +23,7 @@ def dispatch_anomaly_alert(
 
     from apps.api.app.core.config import get_settings
     from apps.api.app.core.logging import get_logger
+    from apps.api.app.core.network import validate_webhook_url
 
     logger = get_logger("kairo.workers.alerts")
     settings = get_settings()
@@ -39,6 +40,7 @@ def dispatch_anomaly_alert(
     dispatched = False
 
     if target_url:
+        validate_webhook_url(target_url)
         for attempt in range(3):
             try:
                 with httpx.Client(timeout=10.0) as client:
@@ -55,8 +57,8 @@ def dispatch_anomaly_alert(
                 )
             if attempt < 2:
                 time.sleep(0.1 * (attempt + 1))
-    else:
-        dispatched = True  # Development / test mode default
+    elif settings.APP_ENV in ("test", "development"):
+        dispatched = True  # Development / test mode dry-run
 
     return {
         "status": "DELIVERED" if dispatched else "FAILED",

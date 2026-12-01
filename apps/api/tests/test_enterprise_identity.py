@@ -69,6 +69,17 @@ def test_teams_crud_flow(auth_headers: dict[str, str]) -> None:
     assert any(t["name"] == "Core Platform" for t in teams)
 
 
+def test_admin_rbac_enforced_for_developer(dev_headers: dict[str, str]) -> None:
+    assert client.post("/api/v1/identity/teams", headers=dev_headers, json={"name": "Rogue Team"}).status_code == 403
+    assert client.post(
+        "/api/v1/identity/invitations",
+        headers=dev_headers,
+        json={"email": "x@snapmeet.com", "name": "X", "role": "DEVELOPER"},
+    ).status_code == 403
+    assert client.get("/api/v1/identity/invitations", headers=dev_headers).status_code == 403
+    assert client.post("/api/v1/identity/devices/dev_123/revoke", headers=dev_headers).status_code == 403
+
+
 # =============================================================================
 # 2. Invitations Lifecycle Tests
 # =============================================================================

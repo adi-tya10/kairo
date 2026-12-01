@@ -69,15 +69,19 @@ jobs:
         with:
           node-version: 20
 
+      - name: Enable pnpm
+        run: corepack enable pnpm
+
       - name: Verify Web Admin Portal
         working-directory: apps/web
         run: |
-          npm install
+          pnpm install --frozen-lockfile
           npx tsc --noEmit
-          npm run build
+          pnpm lint
+          pnpm build
 
       - name: Verify Desktop HUD Client
         working-directory: apps/desktop
         run: |
-          npm install
+          pnpm install --frozen-lockfile
           npx tsc --noEmit

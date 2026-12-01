@@ -56,9 +56,14 @@ celery_app.conf.update(
     worker_concurrency=WORKER_CONCURRENCY,
     task_acks_late=True,
     task_reject_on_worker_lost=True,
-    broker_connection_retry_on_startup=True,
+    broker_connection_retry_on_startup=False,
     result_expires=86400,  # 24 hours TTL: prevents unbounded Redis RAM growth
-    broker_transport_options={"visibility_timeout": 43200},  # 12 hours for long jobs
+    broker_transport_options={
+        "visibility_timeout": 43200,  # 12 hours for long jobs
+        "max_retries": 0,
+        "socket_timeout": 1.5,
+        "socket_connect_timeout": 1.5,
+    },
     task_routes={
         "workers.tasks.ingest.*": {"queue": "ingest"},
         "workers.tasks.slack_task.*": {"queue": "ingest"},

@@ -36,13 +36,10 @@ cat <<EOF > "$CONFIG_FILE"
   "auth_token": "$TOKEN"
 }
 EOF
-echo "[2/4] Registered credentials for Organization '$ORG' in $CONFIG_FILE"
-
-echo "[3/4] Registered local Git Watcher hooks (.git/logs/HEAD)"
-echo "[4/4] Starting KAIRO Desktop HUD daemon..."
+echo "[2/2] Saved configuration for Organization '$ORG' to $CONFIG_FILE"
 echo ""
 echo "========================================================"
-echo "  [SUCCESS] KAIRO Floating HUD configured successfully!"
-echo "  Press [$HOTKEY] anywhere to toggle floating HUD."
+echo "  [SUCCESS] KAIRO HUD configuration written!"
+echo "  Launch the KAIRO Desktop HUD app and press [$HOTKEY]."
 echo "========================================================"
 echo ""
