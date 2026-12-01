@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Live Cloud Backfill Crawlers:** Added paginated GitHub REST, Jira Cloud JQL, and Slack Conversations API crawlers in `workers/tasks/backfill_task.py` when provider tokens are configured.
 
 ### Security & Access Control
+- **Removed Hardcoded DB Password in Migration Script:** Updated `scripts/apply_supabase_migrations.py` to load `DATABASE_URL` from `app.core.config.get_settings()` and accept a target migration file argument instead of hardcoding production credentials.
 - **Admin RBAC & Tenant Isolation:** Added `require_org_admin` FastAPI dependency in `apps/api/app/core/security.py` and enforced it on `identity.py` (`/identity/teams`, `/identity/teams/{id}/members`, `/identity/invitations`, `/identity/devices/{id}/revoke`) and `team.py` (`/team/organizations*`).
 - **SSRF Protection on Alert Webhooks:** Added `validate_webhook_url` in `apps/api/app/core/network.py` requiring HTTPS and blocking private/loopback/link-local IPs in `alerts.py` and `workers/tasks/alerts.py`; removed fake `dispatched=True` fallback in production when no webhook URL is configured.
 - **Tenant Isolation Hardening on `match_embeddings`:** Added `db/migrations/007_harden_match_embeddings.sql` rejecting empty/NULL `filter_organization_id` in the `SECURITY DEFINER` RPC.
@@ -32,7 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.3.0] - 2026-09-11
 
-### Security & Access Control (P1 & P2 Remediations)
+### Security & Access Control
+- **Removed Hardcoded DB Password in Migration Script:** Updated `scripts/apply_supabase_migrations.py` to load `DATABASE_URL` from `app.core.config.get_settings()` and accept a target migration file argument instead of hardcoding production credentials. (P1 & P2 Remediations)
 - **Zero Unauthenticated Tenant Endpoints:** Enforced strict `Depends(get_current_user)` authentication and `PreRetrievalACL.validate_tenant_access` tenant-scoping across `/api/v1/sync/historical`, `/api/v1/sync/cloud`, `/api/v1/sync/status/{job_id}`, and `/api/v1/diagrams/parse`.
 - **Path Traversal Defenses:** Hardened historical sync directory path resolution against directory traversal (`..`) attempts, returning HTTP 400 Bad Request on path traversal probes.
 - **RFC-Compliant Authentication Challenge:** Configured optional header parsing (`authorization: str | None = Header(None)`) in `get_current_user`, returning standard HTTP 401 Unauthorized for missing bearer tokens instead of FastAPI's default 422 Unprocessable Entity.
