@@ -173,6 +173,8 @@ export default function DashboardPage() {
   const [graphNodes, setGraphNodes] = useState<GraphNode[]>([]);
   const [graphEdges, setGraphEdges] = useState<GraphEdge[]>([]);
   const [loadingGraph, setLoadingGraph] = useState(false);
+  const [reviewQueue, setReviewQueue] = useState<any[]>([]);
+  const [loadingReviewQueue, setLoadingReviewQueue] = useState(false);
 
   // Modals & Ingress Simulator
   const [activeModal, setActiveModal] = useState<ModalType>(null);
@@ -383,9 +385,42 @@ export default function DashboardPage() {
     }
   };
 
+  const fetchReviewQueue = async () => {
+    if (!authToken) return;
+    setLoadingReviewQueue(true);
+    try {
+      const res = await fetch(`${API_BASE}/decisions/review-queue?status=PENDING_REVIEW`, {
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (res.ok) {
+        setReviewQueue(await res.json());
+      }
+    } catch (e) {
+      console.error("Failed to fetch decision review queue:", e);
+    } finally {
+      setLoadingReviewQueue(false);
+    }
+  };
+
+  const handleDecisionReview = async (decisionId: string, action: "approve" | "reject") => {
+    if (!authToken) return;
+    try {
+      const res = await fetch(`${API_BASE}/decisions/review-queue/${encodeURIComponent(decisionId)}/${action}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (res.ok) {
+        setReviewQueue((prev) => prev.filter((item) => item.decision_id !== decisionId));
+      }
+    } catch (e) {
+      console.error(`Failed to ${action} decision:`, e);
+    }
+  };
+
   useEffect(() => {
     if (activeTab === "graph" && currentUser) {
       fetchGraphLineage(graphTaskKey);
+      fetchReviewQueue();
     }
   }, [activeTab, graphTaskKey, currentUser]);
 
@@ -2098,6 +2133,68 @@ echo "[✓] Linux daemon initialized for organization: ${tenantOrg}"
               <span>MATCH (t:Task {`{key: '${graphTaskKey}'}`})-[r*1..2]-(m) RETURN t, r, m</span>
               <span className="text-[#3ECF8E]">PRE-RETRIEVAL ACL VERIFIED</span>
             </div>
+          </div>
+
+          {/* Decision Review Queue (Low-Confidence < 0.70) */}
+          <div className="bg-[#11151F] border border-[#1E232F] rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-bold text-white">Human Decision Review Queue</h2>
+                <p className="text-xs text-[#94A3B8]">
+                  Low-confidence Slack architectural decisions (&lt; 0.70) quarantined prior to Neo4j graph commit.
+                </p>
+              </div>
+              <button
+                onClick={fetchReviewQueue}
+                className="px-3 py-1.5 rounded-lg bg-[#161B26] hover:bg-[#1E232F] border border-[#2B3242] text-xs font-semibold text-white cursor-pointer"
+              >
+                {loadingReviewQueue ? "Refreshing..." : "Refresh Queue"}
+              </button>
+            </div>
+
+            {reviewQueue.length === 0 ? (
+              <div className="p-4 rounded-xl bg-[#0E1219] border border-[#1E232F] text-center text-xs text-[#64748B]">
+                No pending low-confidence decisions in the review queue.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {reviewQueue.map((item) => (
+                  <div
+                    key={item.decision_id}
+                    className="p-4 rounded-xl bg-[#0E1219] border border-[#1E232F] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-white">{item.title}</span>
+                        <span className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30 text-[10px] font-mono">
+                          conf: {Number(item.confidence).toFixed(2)}
+                        </span>
+                        {item.task_key && (
+                          <span className="px-2 py-0.5 rounded bg-[#161B26] text-[#3ECF8E] text-[10px] font-mono">
+                            {item.task_key}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#94A3B8]">{item.rationale}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        onClick={() => handleDecisionReview(item.decision_id, "approve")}
+                        className="px-3 py-1.5 rounded-lg bg-[#3ECF8E] hover:bg-[#34B27B] text-black font-bold text-xs cursor-pointer"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        onClick={() => handleDecisionReview(item.decision_id, "reject")}
+                        className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 font-bold text-xs cursor-pointer"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

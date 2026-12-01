@@ -5,6 +5,7 @@ from apps.api.app.api.v1 import (
     auth,
     chat,
     context,
+    decisions,
     diagrams,
     graph,
     handoff,
@@ -26,6 +27,7 @@ api_v1_router.include_router(diagrams.router)
 api_v1_router.include_router(sync.router)
 api_v1_router.include_router(graph.router)
 api_v1_router.include_router(alerts.router)
+api_v1_router.include_router(decisions.router)
 api_v1_router.include_router(team.router)
 api_v1_router.include_router(github.router)
 api_v1_router.include_router(jira.router)

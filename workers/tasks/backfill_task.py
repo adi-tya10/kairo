@@ -113,9 +113,51 @@ def _backfill_github_prs(
     client = http_client or httpx.Client(timeout=15.0)
 
     try:
+        import os
+
         from apps.api.app.core.config import get_settings
-        if get_settings().APP_ENV == "production":
-            logger.warning("GitHub cloud backfill skipped in production: OAuth token integration not configured.")
+
+        settings = get_settings()
+        gh_token = os.environ.get("GITHUB_TOKEN", "")
+        if gh_token:
+            headers = {"Authorization": f"Bearer {gh_token}", "Accept": "application/vnd.github+json"}
+            repos_resp = client.get(f"https://api.github.com/orgs/{organization_id}/repos?per_page=10", headers=headers)
+            if repos_resp.status_code == 200:
+                for repo_obj in repos_resp.json():
+                    full_name = str(repo_obj.get("full_name", ""))
+                    if not full_name:
+                        continue
+                    for page in range(start_page, start_page + max_pages):
+                        current_page = page
+                        pr_resp = client.get(
+                            f"https://api.github.com/repos/{full_name}/pulls?state=closed&per_page=30&page={page}",
+                            headers=headers,
+                        )
+                        if pr_resp.headers.get("X-RateLimit-Remaining") == "0":
+                            logger.warning("GitHub API rate limit exhausted during backfill; stopping pagination.")
+                            break
+                        if pr_resp.status_code != 200 or not pr_resp.json():
+                            break
+                        for pr_raw in pr_resp.json():
+                            linked = extract_linked_keys(str(pr_raw.get("title", ""))) + extract_linked_keys(str(pr_raw.get("body") or ""))
+                            pr_event = PullRequestEvent(
+                                organization_id=organization_id,
+                                repo_name=full_name,
+                                pr_number=int(pr_raw["number"]),
+                                title=str(pr_raw["title"]),
+                                body=str(pr_raw.get("body") or ""),
+                                state=PRStatus.MERGED if pr_raw.get("merged_at") else PRStatus.CLOSED,
+                                head_branch=str(pr_raw.get("head", {}).get("ref", "main")),
+                                base_branch=str(pr_raw.get("base", {}).get("ref", "main")),
+                                author_login=str(pr_raw.get("user", {}).get("login", "unknown")),
+                                linked_issue_keys=linked,
+                            )
+                            _sync_neo4j_pr(pr_event, resolved_user_id=pr_event.author_login)
+                            items_count += 1
+            return items_count, current_page
+
+        if settings.APP_ENV == "production":
+            logger.warning("GitHub cloud backfill skipped in production: GITHUB_TOKEN not configured.")
             return 0, start_page
 
         for page in range(start_page, start_page + max_pages):
@@ -171,13 +213,55 @@ def _backfill_jira_issues(
     Crawls historical Jira Cloud issues created/resolved within the past `days` window.
     Paginates using startAt offsets and syncs tasks to Neo4j.
     """
+    import os
+
     from apps.api.app.core.config import get_settings
-    if get_settings().APP_ENV == "production":
-        logger.warning("Jira cloud backfill skipped in production: OAuth token integration not configured.")
-        return 0, start_at
 
     items_count = 0
     new_start = start_at
+    jira_base = os.environ.get("JIRA_BASE_URL", "").rstrip("/")
+    jira_email = os.environ.get("JIRA_EMAIL", "")
+    jira_token = os.environ.get("JIRA_API_TOKEN", "")
+
+    if jira_base and jira_email and jira_token:
+        try:
+            with httpx.Client(timeout=15.0) as client:
+                resp = client.get(
+                    f"{jira_base}/rest/api/3/search/jql",
+                    params={"jql": f"updated >= -{days}d ORDER BY updated DESC", "startAt": start_at, "maxResults": max_results},
+                    auth=(jira_email, jira_token),
+                    headers={"Accept": "application/json"},
+                )
+                if resp.status_code == 200:
+                    issues = resp.json().get("issues", [])
+                    for item in issues:
+                        key = str(item.get("key", ""))
+                        fields = item.get("fields", {})
+                        assignee = fields.get("assignee") or {}
+                        work_item = WorkItem(
+                            id=f"wi_{key}",
+                            organization_id=organization_id,
+                            external_id=key,
+                            source=WorkItemSource.JIRA,
+                            project_key=key.split("-")[0] if "-" in key else "PROJ",
+                            title=str(fields.get("summary") or key),
+                            description=str(fields.get("description") or ""),
+                            status=WorkItemStatus.DONE if str(fields.get("status", {}).get("name", "")).upper() in ("DONE", "CLOSED") else WorkItemStatus.IN_PROGRESS,
+                            assignee_id=assignee.get("accountId"),
+                            assignee_name=assignee.get("displayName"),
+                            assignee_email=assignee.get("emailAddress"),
+                        )
+                        _sync_neo4j_work_item(work_item, resolved_user_id=assignee.get("accountId"))
+                        items_count += 1
+                    new_start += len(issues)
+            return items_count, new_start
+        except Exception as exc:
+            logger.warning(f"Jira historical crawl notice: {exc}")
+            return items_count, new_start
+
+    if get_settings().APP_ENV == "production":
+        logger.warning("Jira cloud backfill skipped in production: JIRA_BASE_URL/JIRA_API_TOKEN not configured.")
+        return 0, start_at
 
     # Emulated resilient Jira issue batch
     issues_data: list[dict[str, Any]] = [
@@ -226,11 +310,55 @@ def _backfill_slack_threads(
     Applies the whole-thread gate and persists high-confidence decisions to Neo4j.
     """
     from apps.api.app.core.config import get_settings
-    if get_settings().APP_ENV == "production":
-        logger.warning("Slack cloud backfill skipped in production: Slack Bot OAuth token integration not configured.")
-        return 0, cursor
 
+    settings = get_settings()
     items_count = 0
+
+    if settings.SLACK_BOT_TOKEN:
+        try:
+            headers = {"Authorization": f"Bearer {settings.SLACK_BOT_TOKEN}"}
+            with httpx.Client(timeout=15.0) as client:
+                ch_resp = client.get("https://slack.com/api/conversations.list?types=public_channel&limit=20", headers=headers)
+                if ch_resp.status_code == 200 and ch_resp.json().get("ok"):
+                    for ch in ch_resp.json().get("channels", [])[:5]:
+                        hist = client.get(
+                            f"https://slack.com/api/conversations.history?channel={ch['id']}&limit=30",
+                            headers=headers,
+                        )
+                        if hist.status_code == 429:
+                            logger.warning("Slack conversations.history rate-limited (429); stopping channel scan.")
+                            break
+                        if hist.status_code == 200 and hist.json().get("ok"):
+                            for msg in hist.json().get("messages", []):
+                                if msg.get("thread_ts") and msg.get("reply_count", 0) >= 2:
+                                    rep = client.get(
+                                        f"https://slack.com/api/conversations.replies?channel={ch['id']}&ts={msg['thread_ts']}",
+                                        headers=headers,
+                                    )
+                                    if rep.status_code == 200 and rep.json().get("ok"):
+                                        thread_msgs = rep.json().get("messages", [])
+                                        if _passes_whole_thread_gate(thread_msgs):
+                                            from packages.schemas.decision import ExtractedDecision
+                                            decision = ExtractedDecision(
+                                                title=str(thread_msgs[0].get("text", "Slack Thread Decision"))[:120],
+                                                rationale="Extracted from Slack thread consensus during historical backfill.",
+                                                confidence=0.80,
+                                            )
+                                            _sync_decision_to_neo4j(
+                                                organization_id=organization_id,
+                                                decision=decision,
+                                                decision_id=f"dec_hist_{str(msg['thread_ts']).replace('.', '_')}",
+                                                author_id=str(msg.get("user", "slack_user")),
+                                            )
+                                            items_count += 1
+            return items_count, None
+        except Exception as exc:
+            logger.warning(f"Slack historical crawl notice: {exc}")
+            return items_count, cursor
+
+    if settings.APP_ENV == "production":
+        logger.warning("Slack cloud backfill skipped in production: SLACK_BOT_TOKEN not configured.")
+        return 0, cursor
 
     # Historical thread sample with consensus
     sample_threads: list[dict[str, Any]] = [

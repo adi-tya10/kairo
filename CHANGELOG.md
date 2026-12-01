@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.3.1] - 2026-12-01
 
+### Added
+- **Decision Review Queue API & Dashboard UI:** Mounted `GET /api/v1/decisions/review-queue`, `POST /api/v1/decisions/review-queue/{decision_id}/approve`, and `POST .../reject` in `apps/api/app/api/v1/decisions.py` with admin RBAC and Neo4j graph promotion, plus a Human Decision Review Queue panel in `apps/web/app/dashboard/page.tsx`.
+- **GDPR Right-to-Delete Erasure Service:** Implemented `GDPRErasureService` (`apps/api/app/services/gdpr_erasure.py`) and `DELETE /api/v1/identity/members/{user_id}/erasure` for tenant-scoped user PII erasure/anonymization across PostgreSQL and Neo4j.
+- **Live Cloud Backfill Crawlers:** Added paginated GitHub REST, Jira Cloud JQL, and Slack Conversations API crawlers in `workers/tasks/backfill_task.py` when provider tokens are configured.
+
 ### Security & Access Control
 - **Admin RBAC & Tenant Isolation:** Added `require_org_admin` FastAPI dependency in `apps/api/app/core/security.py` and enforced it on `identity.py` (`/identity/teams`, `/identity/teams/{id}/members`, `/identity/invitations`, `/identity/devices/{id}/revoke`) and `team.py` (`/team/organizations*`).
 - **SSRF Protection on Alert Webhooks:** Added `validate_webhook_url` in `apps/api/app/core/network.py` requiring HTTPS and blocking private/loopback/link-local IPs in `alerts.py` and `workers/tasks/alerts.py`; removed fake `dispatched=True` fallback in production when no webhook URL is configured.

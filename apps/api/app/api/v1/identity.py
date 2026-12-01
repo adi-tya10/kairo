@@ -8,6 +8,7 @@ from apps.api.app.core.database import get_db
 from apps.api.app.core.logging import get_logger
 from apps.api.app.core.security import create_access_token, get_current_user, require_org_admin
 from apps.api.app.services.email_service import EmailService
+from apps.api.app.services.gdpr_erasure import GDPRErasureService
 from apps.api.app.services.identity_service import IdentityService
 from packages.schemas.identity import (
     Device,
@@ -249,6 +250,16 @@ async def update_member_status(
             return {"status": "success", "message": f"User status updated to {body.status}"}
 
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found.")
+
+
+@router.delete("/identity/members/{user_id}/erasure", status_code=status.HTTP_200_OK)
+async def erase_member_gdpr(
+    user_id: str,
+    profile: Annotated[UserPermissionProfile, Depends(require_org_admin)],
+    db: Annotated[Client, Depends(get_db)],
+) -> dict[str, Any]:
+    """Admin-only GDPR right-to-delete cascade erasure & anonymization for a tenant member."""
+    return GDPRErasureService.erase_user_data(profile.organization_id, user_id, db=db)
 
 
 # =============================================================================
