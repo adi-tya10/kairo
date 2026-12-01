@@ -164,8 +164,9 @@ def test_standalone_noise_filter_preserves_technical_signals() -> None:
     assert _is_standalone_message_noise("Postgres migration ready") is False
 
 
-def test_thread_reply_preserves_short_suggestions_and_affirmations() -> None:
+def test_thread_reply_preserves_short_suggestions_and_affirmations(monkeypatch: pytest.MonkeyPatch) -> None:
     """Crucial user-identified edge case: 'Redis' and 'LGTM' in threads must NOT be dropped."""
+    monkeypatch.setattr(evaluate_slack_thread, "apply_async", lambda *a, **kw: None)
     org_id = f"org_{uuid.uuid4().hex[:6]}"
     thread_ts = "1710001000.000001"
 
@@ -246,7 +247,8 @@ def test_llm_spend_cap_enforcement() -> None:
 # 5. End-to-End Decision Evaluation & Confidence Gating
 # ---------------------------------------------------------------------------
 
-def test_evaluate_slack_thread_high_confidence_graphs_decision() -> None:
+def test_evaluate_slack_thread_high_confidence_graphs_decision(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(evaluate_slack_thread, "apply_async", lambda *a, **kw: None)
     org_id = f"org_test_{uuid.uuid4().hex[:6]}"
     channel_id = "C_ENG"
     thread_ts = f"{int(time.time())}.000100"

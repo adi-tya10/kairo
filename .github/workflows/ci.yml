@@ -36,6 +36,7 @@ jobs:
         env:
           PYTHONPATH: "."
           APP_ENV: "test"
+          CELERY_TASK_ALWAYS_EAGER: "true"
           SECRET_KEY: "kairo-ci-testing-crypto-key-at-least-32-chars-long-2026"
           SUPABASE_URL: "https://mock-ci-project.supabase.co"
           SUPABASE_SERVICE_ROLE_KEY: "mock-ci-service-role-key-testing"
@@ -50,6 +51,7 @@ jobs:
         env:
           PYTHONPATH: "."
           APP_ENV: "test"
+          CELERY_TASK_ALWAYS_EAGER: "true"
           SECRET_KEY: "kairo-ci-testing-crypto-key-at-least-32-chars-long-2026"
           SUPABASE_URL: "https://mock-ci-project.supabase.co"
           SUPABASE_SERVICE_ROLE_KEY: "mock-ci-service-role-key-testing"
