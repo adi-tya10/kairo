@@ -1,0 +1,8 @@
+-- Rollback for 001_initial_schema.sql
+DROP TABLE IF EXISTS handoff_packages CASCADE;
+DROP TABLE IF EXISTS embeddings CASCADE;
+DROP TABLE IF EXISTS events_raw CASCADE;
+DROP TABLE IF EXISTS work_items CASCADE;
+DROP TABLE IF EXISTS user_repo_permissions CASCADE;
+DROP TABLE IF EXISTS users CASCADE;
+DROP TABLE IF EXISTS organizations CASCADE;

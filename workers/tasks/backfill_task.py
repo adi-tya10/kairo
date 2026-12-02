@@ -113,12 +113,10 @@ def _backfill_github_prs(
     client = http_client or httpx.Client(timeout=15.0)
 
     try:
-        import os
-
         from apps.api.app.core.config import get_settings
 
         settings = get_settings()
-        gh_token = os.environ.get("GITHUB_TOKEN", "")
+        gh_token = settings.GITHUB_TOKEN
         if gh_token:
             headers = {"Authorization": f"Bearer {gh_token}", "Accept": "application/vnd.github+json"}
             repos_resp = client.get(f"https://api.github.com/orgs/{organization_id}/repos?per_page=10", headers=headers)
@@ -213,15 +211,14 @@ def _backfill_jira_issues(
     Crawls historical Jira Cloud issues created/resolved within the past `days` window.
     Paginates using startAt offsets and syncs tasks to Neo4j.
     """
-    import os
-
     from apps.api.app.core.config import get_settings
 
+    settings = get_settings()
     items_count = 0
     new_start = start_at
-    jira_base = os.environ.get("JIRA_BASE_URL", "").rstrip("/")
-    jira_email = os.environ.get("JIRA_EMAIL", "")
-    jira_token = os.environ.get("JIRA_API_TOKEN", "")
+    jira_base = settings.JIRA_BASE_URL.rstrip("/")
+    jira_email = settings.JIRA_EMAIL
+    jira_token = settings.JIRA_API_TOKEN
 
     if jira_base and jira_email and jira_token:
         try:

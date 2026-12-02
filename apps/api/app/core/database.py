@@ -4,6 +4,7 @@ Provides dependency-injectable Supabase / PostgreSQL and Neo4j AuraDB clients
 with health validation. Fails loudly on missing credentials — never returns
 fake or degraded sessions silently.
 """
+import asyncio
 from collections.abc import Generator
 
 import httpx
@@ -63,12 +64,12 @@ def reset_redis_client() -> None:
 
 async def check_redis_health(timeout: float = 5.0) -> bool:
     """
-    Verifies that the Redis server is reachable via PING.
+    Verifies that the Redis server is reachable via PING within timeout.
     Fails closed if the service is unreachable.
     """
     try:
         client = get_redis_client()
-        return client.ping()
+        return bool(await asyncio.wait_for(asyncio.to_thread(client.ping), timeout=timeout))
     except Exception as exc:
         logger.error(f"Redis health check failed: {exc}")
         return False

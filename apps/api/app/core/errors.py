@@ -66,6 +66,16 @@ class DatabaseWriteError(DatabaseError):
         self.error_code = "DATABASE_WRITE_ERROR"
 
 
+class ResourceNotFoundError(KairoError):
+    def __init__(self, resource: str = "Resource", resource_id: str = "", message: str | None = None):
+        super().__init__(
+            message=message or f"{resource} '{resource_id}' not found",
+            error_code="RESOURCE_NOT_FOUND",
+            status_code=status.HTTP_404_NOT_FOUND,
+            details={"resource": resource, "resource_id": resource_id},
+        )
+
+
 async def kairo_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """RFC 7807 problem details handler for KairoError and derived exceptions."""
     if isinstance(exc, KairoError):

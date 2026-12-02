@@ -116,11 +116,17 @@ class Settings(BaseSettings):
     SMTP_FROM_NAME: str = "KAIRO Team"
     WEB_APP_URL: str = "https://kairo-web-91or.onrender.com"
 
+    # Backfill / External API Connectors (Optional)
+    GITHUB_TOKEN: str = ""
+    JIRA_BASE_URL: str = ""
+    JIRA_EMAIL: str = ""
+    JIRA_API_TOKEN: str = ""
+
     @model_validator(mode="after")
     def validate_production_configuration(self) -> "Settings":
         """
         Enforces strict fail-fast validation in production mode:
-        Rejects insecure default keys, wildcard CORS, or missing critical credentials.
+        Rejects debug mode, insecure default keys, wildcard CORS, or missing critical credentials.
         """
         if self.APP_ENV.lower() == "production":
             insecure_keys = [
@@ -155,6 +161,9 @@ class Settings(BaseSettings):
                 raise ValueError("Default LINEAR_WEBHOOK_SECRET is forbidden in production.")
             if self.GITLAB_WEBHOOK_SECRET == "kairo_gitlab_webhook_secret_local":
                 raise ValueError("Default GITLAB_WEBHOOK_SECRET is forbidden in production.")
+
+            if self.DEBUG:
+                raise ValueError("DEBUG=True is strictly forbidden in production.")
 
         return self
 

@@ -31,8 +31,23 @@ async def get_work_item_context(
     Queries PostgreSQL work_items and linked commits from events_raw.
     Fails closed (403 Forbidden) if user is not authorized for repo_id.
     """
-    # Enforce Pre-Retrieval ACL Gate
-    PreRetrievalACL.guard_repo_access(repo_id, profile)
+    # Enforce Pre-Retrieval ACL Gate (scoped to caller's organization repos)
+    org_repos: set[str] | None = None
+    if db:
+        try:
+            perm_res = (
+                db.table("user_repo_permissions")
+                .select("repo_id")
+                .eq("organization_id", profile.organization_id)
+                .execute()
+            )
+            fetched = {str(r["repo_id"]) for r in _rows(perm_res.data) if r.get("repo_id")}
+            if fetched:
+                org_repos = fetched
+        except Exception:
+            org_repos = None
+
+    PreRetrievalACL.guard_repo_access(repo_id, profile, org_repos=org_repos)
 
     work_item_data: dict[str, Any] = {}
     linked_commits: list[str] = []

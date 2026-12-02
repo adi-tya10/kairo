@@ -60,7 +60,7 @@ def get_client_ip(request: Request, trusted_proxies: list[str] | str | None = No
 def validate_webhook_url(url: str) -> None:
     """
     Validates outbound webhook URLs against SSRF attacks.
-    Requires HTTPS and rejects loopback, private, link-local, and metadata hosts.
+    Requires HTTPS, blocks internal/private hosts, and restricts destinations to verified Slack webhook hosts.
     """
     parsed = urlparse(url.strip())
     if parsed.scheme.lower() != "https" or not parsed.hostname:
@@ -86,3 +86,10 @@ def validate_webhook_url(url: str) -> None:
     except ValueError:
         # Hostname is a domain name, not an IP literal
         pass
+
+    allowed_hosts = {"hooks.slack.com", "hooks.gov.slack.com"}
+    if host not in allowed_hosts:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Webhook URL host must be an authorized Slack webhook domain (hooks.slack.com).",
+        )

@@ -5,7 +5,7 @@ from cv_pipeline.diagram_parser import DiagramParser
 from workers.celery_app import celery_app
 
 
-@celery_app.task(name="tasks.process_diagram_document")
+@celery_app.task(name="workers.tasks.diagram.process_diagram_document")
 def process_diagram_document(raw_text: str, document_id: str) -> dict[str, object]:
     """
     Parses architectural components from uploaded document text in background.

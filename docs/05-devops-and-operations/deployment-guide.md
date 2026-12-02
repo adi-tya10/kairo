@@ -74,14 +74,13 @@ Every environment variable utilized by KAIRO across the API gateway, Celery work
 | `LLM_TEMPERATURE` | No | `0.1` | Synthesis temperature (strictly low for grounded determinism). | Internal engine tuning |
 | `CORS_ORIGINS` | No | `["http://localhost:3000","http://localhost:1420","tauri://localhost"]` | Allowed HTTP Origin headers (JSON array; wildcard forbidden in prod). | Security CORS whitelist |
 | `NEXT_PUBLIC_API_URL` | No | `http://localhost:8000` | Backend gateway URL used by the Next.js company administrative portal. | Deployed API endpoint |
-| `WEB_APP_URL` | No | `http://localhost:3000` | Frontend web URL for generated invitation links in emails. | Deployed Web Portal URL |
+| `WEB_APP_URL` | No | `https://your-kairo-web.example.com` | Frontend web portal base URL used for email invitation links and redirects. | Web Portal Deployment URL |
 | `SMTP_HOST` | No | `smtp-relay.brevo.com` | Hostname for transactional email SMTP relay (Brevo, Gmail, AWS SES). | Brevo / Email Provider |
 | `SMTP_PORT` | No | `587` | Port for SMTP relay with STARTTLS encryption. | Brevo / Email Provider |
-| `SMTP_USER` | Conditional | `b874d7001@smtp-brevo.com` | SMTP account login identifier. | Brevo SMTP Settings |
-| `SMTP_PASSWORD` | Conditional | `xsmtpsib-...` | SMTP account password or API master key. | Brevo SMTP Settings |
-| `SMTP_FROM_EMAIL` | No | `adityaeeshan5230@gmail.com` | Verified sender address shown in employee invitation emails. | Brevo Senders Console |
+| `SMTP_USER` | Conditional | `your-smtp-user@smtp-provider.example.com` | SMTP account login identifier. | Brevo SMTP Settings |
+| `SMTP_PASSWORD` | Conditional | `your_smtp_password_or_api_key` | SMTP account password or API master key. | Brevo SMTP Settings |
+| `SMTP_FROM_EMAIL` | No | `noreply@your-company.example.com` | Verified sender address shown in employee invitation emails. | Brevo Senders Console |
 | `SMTP_FROM_NAME` | No | `KAIRO Team` | Display name for outgoing invitation and notification emails. | Internal brand config |
-| `WEB_APP_URL` | No | `https://kairo-web-91or.onrender.com` | Base URL of frontend web portal for email invite links and redirects. | Web deployment URL |
 
 ---
 

@@ -63,6 +63,7 @@ import {
   HardDrive,
   Monitor,
   Link2,
+  Menu,
 } from "lucide-react";
 
 type DashboardTab = "overview" | "members" | "devices" | "integrations" | "graph" | "hud";
@@ -156,6 +157,7 @@ import { API_BASE } from "../api-config";
 export default function DashboardPage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<DashboardTab>("overview");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   // Auth
   const [authToken, setAuthToken] = useState<string | null>(null);
@@ -577,13 +579,19 @@ export default function DashboardPage() {
   // Generic Real Tool Webhook Tester
   const triggerToolTest = async (tool: string, endpoint: string, payload: any, customHeaders: any = {}) => {
     setActiveTestingTool(tool);
-    setToolLogs((prev) => ({ ...prev, [tool]: "Transmitting signed payload..." }));
+    setToolLogs((prev) => ({ ...prev, [tool]: "Transmitting authenticated test payload..." }));
+
+    const isWebhookTest = ["github", "jira", "linear", "gitlab"].includes(tool);
+    const targetUrl = isWebhookTest
+      ? `${API_BASE}/team/${tenantOrg}/webhooks/${tool}/test`
+      : endpoint;
 
     try {
-      const res = await fetch(endpoint, {
+      const res = await fetch(targetUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
           ...customHeaders,
         },
         body: JSON.stringify(payload),
@@ -901,119 +909,107 @@ echo "[✓] Linux daemon initialized for organization: ${tenantOrg}"
   const jiraWebhookUrl = `${API_BASE}/webhooks/jira/${tenantOrg}`;
   const linearWebhookUrl = `${API_BASE}/webhooks/linear/${tenantOrg}`;
   const gitlabWebhookUrl = `${API_BASE}/webhooks/gitlab/${tenantOrg}`;
-  const webhookSecret = "kairo_prod_sec_github_89fa9b12a884e901";
+  const webhookSecret = "Configured via API server environment";
+
+  const navTabs: { id: DashboardTab; label: string; icon: React.ReactNode }[] = [
+    { id: "overview", label: "Continuity Map", icon: <Activity size={14} /> },
+    { id: "members", label: "Team & Members", icon: <Users size={14} /> },
+    { id: "devices", label: "Enrolled Devices", icon: <Monitor size={14} /> },
+    { id: "integrations", label: "Tool Integrations", icon: <Settings2 size={14} /> },
+    { id: "graph", label: "Decision Graph", icon: <Network size={14} /> },
+    { id: "hud", label: "Desktop HUD", icon: <Download size={14} /> },
+  ];
 
   return (
-    <div className="min-h-screen bg-[#0A0D12] text-[#EDEDED] flex flex-col font-sans selection:bg-[#3ECF8E] selection:text-black">
+    <div className="min-h-screen overflow-x-hidden bg-[#0A0D12] text-[#EDEDED] flex flex-col font-sans selection:bg-[#3ECF8E] selection:text-black">
       {/* ========================================================================= */}
       {/* 1. TOP HEADER & TENANT NAVIGATION BAR                                     */}
       {/* ========================================================================= */}
-      <header className="border-b border-[#1E232F] bg-[#0A0D12]/90 backdrop-blur-md sticky top-0 z-40 px-6 py-3.5 flex items-center justify-between">
-        <div className="flex items-center gap-8">
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <img src="/kairo.png" alt="KAIRO" className="w-7 h-7 object-contain group-hover:scale-105 transition-transform" />
-            <div className="flex flex-col leading-none">
-              <span className="font-bold tracking-tight text-white text-base leading-none">KAIRO</span>
-              <span className="text-[9px] text-[#94A3B8] font-mono tracking-widest uppercase mt-0.5">enterprise</span>
-            </div>
-          </Link>
+      <header className="border-b border-[#1E232F] bg-[#0A0D12]/90 backdrop-blur-md sticky top-0 z-40">
+        <div className="px-4 sm:px-6 py-3.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-4 lg:gap-8 min-w-0">
+            <Link href="/" className="flex items-center gap-2.5 group shrink-0">
+              <img src="/kairo.png" alt="KAIRO" className="w-7 h-7 object-contain group-hover:scale-105 transition-transform" />
+              <div className="flex flex-col leading-none">
+                <span className="font-bold tracking-tight text-white text-base leading-none">KAIRO</span>
+                <span className="text-[9px] text-[#94A3B8] font-mono tracking-widest uppercase mt-0.5">enterprise</span>
+              </div>
+            </Link>
 
-          {/* Sub-Navigation Tabs */}
-          <nav className="hidden lg:flex items-center gap-1 text-xs font-semibold">
-            <button
-              onClick={() => setActiveTab("overview")}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeTab === "overview"
-                  ? "bg-[#161B26] text-[#3ECF8E] font-bold border border-[#3ECF8E]/30 shadow-xs"
-                  : "text-[#94A3B8] hover:text-white hover:bg-white/[0.04]"
-              }`}
-            >
-              <Activity size={14} />
-              <span>Continuity Map</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab("members")}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeTab === "members"
-                  ? "bg-[#161B26] text-[#3ECF8E] font-bold border border-[#3ECF8E]/30 shadow-xs"
-                  : "text-[#94A3B8] hover:text-white hover:bg-white/[0.04]"
-              }`}
-            >
-              <Users size={14} />
-              <span>Team & Members</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab("devices")}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeTab === "devices"
-                  ? "bg-[#161B26] text-[#3ECF8E] font-bold border border-[#3ECF8E]/30 shadow-xs"
-                  : "text-[#94A3B8] hover:text-white hover:bg-white/[0.04]"
-              }`}
-            >
-              <Monitor size={14} />
-              <span>Enrolled Devices</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab("integrations")}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeTab === "integrations"
-                  ? "bg-[#161B26] text-[#3ECF8E] font-bold border border-[#3ECF8E]/30 shadow-xs"
-                  : "text-[#94A3B8] hover:text-white hover:bg-white/[0.04]"
-              }`}
-            >
-              <Settings2 size={14} />
-              <span>Tool Integrations</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab("graph")}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeTab === "graph"
-                  ? "bg-[#161B26] text-[#3ECF8E] font-bold border border-[#3ECF8E]/30 shadow-xs"
-                  : "text-[#94A3B8] hover:text-white hover:bg-white/[0.04]"
-              }`}
-            >
-              <Network size={14} />
-              <span>Decision Graph</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab("hud")}
-              className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeTab === "hud"
-                  ? "bg-[#161B26] text-[#3ECF8E] font-bold border border-[#3ECF8E]/30 shadow-xs"
-                  : "text-[#94A3B8] hover:text-white hover:bg-white/[0.04]"
-              }`}
-            >
-              <Download size={14} />
-              <span>Desktop HUD</span>
-            </button>
-          </nav>
-        </div>
-
-        {/* Right User Profile Bar */}
-        <div className="flex items-center gap-3">
-          <div className="hidden sm:flex items-center gap-2 text-xs bg-[#11151F] px-3.5 py-1.5 rounded-full border border-[#1E232F]">
-            <span className="w-2 h-2 rounded-full bg-[#3ECF8E] animate-pulse"></span>
-            <span className="font-bold text-white">{currentUser?.company_name || "Enterprise Workspace"}</span>
-            <span className="text-[#64748B]">|</span>
-            <span className="text-[#94A3B8] font-medium">{currentUser?.email || "admin"}</span>
-            <span className="px-1.5 py-0.5 rounded bg-[#3ECF8E]/10 text-[#3ECF8E] text-[10px] font-bold font-mono">
-              {currentUser?.is_org_admin ? "ORG ADMIN" : "DEVELOPER"}
-            </span>
+            {/* Sub-Navigation Tabs (Desktop) */}
+            <nav className="hidden lg:flex items-center gap-1 text-xs font-semibold">
+              {navTabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
+                    activeTab === tab.id
+                      ? "bg-[#161B26] text-[#3ECF8E] font-bold border border-[#3ECF8E]/30 shadow-xs"
+                      : "text-[#94A3B8] hover:text-white hover:bg-white/[0.04]"
+                  }`}
+                >
+                  {tab.icon}
+                  <span>{tab.label}</span>
+                </button>
+              ))}
+            </nav>
           </div>
 
-          <button
-            onClick={handleLogout}
-            className="flex items-center gap-1.5 text-xs text-[#94A3B8] hover:text-red-400 px-3 py-1.5 rounded-lg border border-[#1E232F] hover:border-red-900/50 hover:bg-red-950/20 transition-all cursor-pointer"
-          >
-            <LogOut size={13} />
-            <span className="hidden sm:inline">Log Out</span>
-          </button>
+          {/* Right User Profile Bar */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <div className="hidden sm:flex items-center gap-2 text-xs bg-[#11151F] px-3.5 py-1.5 rounded-full border border-[#1E232F]">
+              <span className="w-2 h-2 rounded-full bg-[#3ECF8E] animate-pulse"></span>
+              <span className="font-bold text-white">{currentUser?.company_name || "Enterprise Workspace"}</span>
+              <span className="text-[#64748B]">|</span>
+              <span className="text-[#94A3B8] font-medium">{currentUser?.email || "admin"}</span>
+              <span className="px-1.5 py-0.5 rounded bg-[#3ECF8E]/10 text-[#3ECF8E] text-[10px] font-bold font-mono">
+                {currentUser?.is_org_admin ? "ORG ADMIN" : "DEVELOPER"}
+              </span>
+            </div>
+
+            <button
+              onClick={handleLogout}
+              aria-label="Log Out"
+              className="flex items-center gap-1.5 text-xs text-[#94A3B8] hover:text-red-400 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#1E232F] hover:border-red-900/50 hover:bg-red-950/20 transition-all cursor-pointer"
+            >
+              <LogOut size={13} />
+              <span className="hidden sm:inline">Log Out</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen((prev) => !prev)}
+              aria-label="Toggle navigation menu"
+              aria-expanded={mobileNavOpen}
+              className="lg:hidden flex items-center justify-center p-2 rounded-lg border border-[#1E232F] bg-[#11151F] text-[#94A3B8] hover:text-white cursor-pointer"
+            >
+              {mobileNavOpen ? <X size={16} /> : <Menu size={16} />}
+            </button>
+          </div>
         </div>
+
+        {/* Mobile / Tablet Navigation Drawer */}
+        {mobileNavOpen && (
+          <nav className="lg:hidden border-t border-[#1E232F] bg-[#0D111A] px-4 py-3 grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-semibold">
+            {navTabs.map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setMobileNavOpen(false);
+                }}
+                className={`px-3 py-2 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
+                  activeTab === tab.id
+                    ? "bg-[#161B26] text-[#3ECF8E] font-bold border border-[#3ECF8E]/30"
+                    : "text-[#94A3B8] hover:text-white hover:bg-white/[0.04]"
+                }`}
+              >
+                {tab.icon}
+                <span className="truncate">{tab.label}</span>
+              </button>
+            ))}
+          </nav>
+        )}
       </header>
 
       {/* ========================================================================= */}

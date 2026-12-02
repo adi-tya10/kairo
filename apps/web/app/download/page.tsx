@@ -154,10 +154,10 @@ echo "[✓] Setup complete. Press [Ctrl + Space] to toggle KAIRO HUD."
   };
 
   return (
-    <div className="min-h-screen bg-[#030712] text-[#F8FAFC] font-sans flex flex-col selection:bg-blue-600 selection:text-white">
+    <div className="min-h-screen overflow-x-hidden bg-[#030712] text-[#F8FAFC] font-sans flex flex-col selection:bg-blue-600 selection:text-white">
       {/* Top Navigation */}
       <header className="border-b border-[#1E293B] bg-[#0B0F19]/80 backdrop-blur sticky top-0 z-50">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <Link href="/" className="flex items-center gap-3 group">
             <img
               src="/kairo.png"
@@ -183,7 +183,7 @@ echo "[✓] Setup complete. Press [Ctrl + Space] to toggle KAIRO HUD."
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-5xl mx-auto px-6 py-12 flex flex-col items-center">
+      <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12 flex flex-col items-center">
         {/* Onboarding Welcome Banner */}
         {isOnboarding && (
           <div className="w-full mb-8 p-4 rounded-xl bg-gradient-to-r from-emerald-950/40 via-emerald-900/20 to-blue-950/40 border border-emerald-500/30 flex items-center gap-4">
@@ -216,10 +216,10 @@ echo "[✓] Setup complete. Press [Ctrl + Space] to toggle KAIRO HUD."
         </div>
 
         {/* OS Switcher Tabs */}
-        <div className="flex p-1 rounded-xl bg-[#0F172A] border border-[#1E293B] mb-8">
+        <div className="flex flex-wrap sm:flex-nowrap justify-center gap-1 p-1 rounded-xl bg-[#0F172A] border border-[#1E293B] mb-8 w-full sm:w-auto max-w-full">
           <button
             onClick={() => setSelectedOS("windows")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium transition-all ${
+            className={`flex items-center justify-center gap-2 px-3 sm:px-5 py-2.5 rounded-lg text-xs sm:text-sm font-medium transition-all ${
               selectedOS === "windows"
                 ? "bg-blue-600 text-white shadow-lg shadow-blue-600/30"
                 : "text-[#94A3B8] hover:text-[#F8FAFC]"
@@ -230,7 +230,7 @@ echo "[✓] Setup complete. Press [Ctrl + Space] to toggle KAIRO HUD."
           </button>
           <button
             onClick={() => setSelectedOS("macos")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium transition-all ${
+            className={`flex items-center justify-center gap-2 px-3 sm:px-5 py-2.5 rounded-lg text-xs sm:text-sm font-medium transition-all ${
               selectedOS === "macos"
                 ? "bg-blue-600 text-white shadow-lg shadow-blue-600/30"
                 : "text-[#94A3B8] hover:text-[#F8FAFC]"
@@ -241,7 +241,7 @@ echo "[✓] Setup complete. Press [Ctrl + Space] to toggle KAIRO HUD."
           </button>
           <button
             onClick={() => setSelectedOS("linux")}
-            className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium transition-all ${
+            className={`flex items-center justify-center gap-2 px-3 sm:px-5 py-2.5 rounded-lg text-xs sm:text-sm font-medium transition-all ${
               selectedOS === "linux"
                 ? "bg-blue-600 text-white shadow-lg shadow-blue-600/30"
                 : "text-[#94A3B8] hover:text-[#F8FAFC]"
@@ -253,11 +253,11 @@ echo "[✓] Setup complete. Press [Ctrl + Space] to toggle KAIRO HUD."
         </div>
 
         {/* Primary Download Card */}
-        <div className="w-full max-w-3xl bg-[#0B0F19] border border-[#1E293B] rounded-2xl p-8 shadow-2xl relative overflow-hidden mb-8">
+        <div className="w-full max-w-3xl bg-[#0B0F19] border border-[#1E293B] rounded-2xl p-5 sm:p-8 shadow-2xl relative overflow-hidden mb-8">
           <div className="absolute top-0 right-0 w-64 h-64 bg-blue-600/5 rounded-full blur-3xl pointer-events-none" />
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 pb-6 border-b border-[#1E293B]">
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2 text-xs font-mono text-blue-400 mb-1">
                 <span>LATEST BUILD</span>
                 <span>•</span>
@@ -277,7 +277,7 @@ echo "[✓] Setup complete. Press [Ctrl + Space] to toggle KAIRO HUD."
 
             <button
               onClick={handleDownloadInstaller}
-              className="flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm transition-all shadow-lg shadow-blue-600/25 active:scale-95 shrink-0"
+              className="w-full sm:w-auto flex items-center justify-center gap-2.5 px-4 sm:px-6 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm transition-all shadow-lg shadow-blue-600/25 active:scale-95 shrink-0"
             >
               <Download size={18} />
               <span>
@@ -306,7 +306,7 @@ echo "[✓] Setup complete. Press [Ctrl + Space] to toggle KAIRO HUD."
               Or install via terminal (1-line command):
             </label>
             <div className="flex items-center justify-between bg-[#030712] border border-[#1E293B] rounded-lg px-4 py-3 font-mono text-xs text-[#E2E8F0]">
-              <span className="truncate mr-4">
+              <span className="truncate min-w-0 mr-4">
                 {selectedOS === "windows"
                   ? `irm ${originUrl}/install.ps1 | iex`
                   : `curl -fsSL ${originUrl}/install.sh | bash`}

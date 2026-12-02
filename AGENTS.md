@@ -42,18 +42,18 @@ When bootstrapping, verifying, or testing code in this repository, the AI agent 
 
 | Task | Command | Working Directory |
 | :--- | :--- | :--- |
-| **Install Backend Dependencies** | `uv pip install -r requirements.txt` | `apps/api` |
+| **Install Backend Dependencies** | `uv pip install -r apps/api/requirements.txt` (or `pip install -r apps/api/requirements.txt`) | repo root |
 | **Install Frontend Dependencies** | `pnpm install` | `apps/web` |
-| **Run Backend Dev Server** | `uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload` | `apps/api` |
-| **Run Worker Dev Server** | `celery -A celery_app worker --loglevel=info -Q ingest,embeddings,alerts,diagram --concurrency=4` | `workers` |
+| **Run Backend Dev Server** | `uvicorn apps.api.app.main:app --host 0.0.0.0 --port 8000 --reload` | repo root |
+| **Run Worker Dev Server** | `celery -A workers.celery_app worker --loglevel=info -Q ingest,embeddings,alerts,diagram --concurrency=4` | repo root |
 | **Run Frontend Dev Server** | `pnpm dev` | `apps/web` |
-| **Apply Postgres Migrations** | `alembic upgrade head` | `apps/api` |
+| **Apply Postgres Migrations** | `python scripts/apply_supabase_migrations.py` | repo root |
 | **Apply Neo4j Migrations** | `python graph/migrate.py --up` | repo root |
-| **Run Backend Unit & Anomaly Tests** | `pytest --cov=app --cov-fail-under=85` | `apps/api` |
+| **Run Backend Unit & Anomaly Tests** | `pytest --cov=apps/api/app --cov-fail-under=85 apps/api/tests` | repo root |
 | **Run Frontend Tests** | `pnpm test` | `apps/web` |
-| **Backend Linting & Typecheck** | `ruff check . && mypy app` | `apps/api` |
+| **Backend Linting & Typecheck** | `ruff check apps/api workers packages && mypy apps/api` | repo root |
 | **Frontend Linting & Typecheck** | `pnpm lint && pnpm type-check` | `apps/web` |
-| **Dependency Vulnerability Scan (Python)** | `pip-audit -r requirements.txt` | `apps/api` |
+| **Dependency Vulnerability Scan (Python)** | `pip-audit -r apps/api/requirements.txt` | repo root |
 | **Dependency Vulnerability Scan (Node)** | `pnpm audit --audit-level=high` | `apps/web` |
 | **Build Frontend Production Bundle** | `pnpm build` | `apps/web` |
 | **Full Local Stack** | `docker compose up --build` | repo root |

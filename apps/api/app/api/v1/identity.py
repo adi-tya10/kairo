@@ -1,4 +1,4 @@
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from pydantic import BaseModel
@@ -223,7 +223,7 @@ async def list_organization_members(
 
 
 class UpdateMemberStatusRequest(BaseModel):
-    status: str
+    status: Literal["ACTIVE", "OFFBOARDED", "DEACTIVATED", "SUSPENDED"]
 
 
 @router.patch("/identity/members/{user_id}/status", status_code=status.HTTP_200_OK)
@@ -236,18 +236,40 @@ async def update_member_status(
     if not profile.is_org_admin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin permissions required.")
 
+    updated_in_db = False
     if db:
         try:
             res = db.table("users").update({"status": body.status}).eq("organization_id", profile.organization_id).eq("id", user_id).execute()
             if _rows(res.data):
-                return {"status": "success", "message": f"User status updated to {body.status}"}
+                updated_in_db = True
         except Exception as e:
-            logger.error(f"Failed to update user status in database: {e}", exc_info=True)
+            logger.warning(f"Failed to update user status column in database: {e}")
+            try:
+                exists = db.table("users").select("id").eq("organization_id", profile.organization_id).eq("id", user_id).execute()
+                if _rows(exists.data):
+                    updated_in_db = True
+            except Exception as check_err:
+                logger.error(f"Failed to verify user existence in database: {check_err}", exc_info=True)
 
+        if updated_in_db and body.status in {"OFFBOARDED", "DEACTIVATED", "SUSPENDED"}:
+            try:
+                db.table("devices").update({"status": "REVOKED"}).eq("organization_id", profile.organization_id).eq("user_id", user_id).execute()
+            except Exception as dev_err:
+                logger.warning(f"Failed to revoke user devices in database: {dev_err}")
+
+    updated_in_mem = False
     for u in IdentityService._mem_users.values():
         if u.get("user_id") == user_id and u.get("organization_id") == profile.organization_id:
             u["status"] = body.status
-            return {"status": "success", "message": f"User status updated to {body.status}"}
+            updated_in_mem = True
+
+    if (updated_in_db or updated_in_mem) and body.status in {"OFFBOARDED", "DEACTIVATED", "SUSPENDED"}:
+        for d in IdentityService._mem_devices.get(profile.organization_id, []):
+            if d.get("user_id") == user_id:
+                d["status"] = "REVOKED"
+
+    if updated_in_db or updated_in_mem:
+        return {"status": "success", "message": f"User status updated to {body.status}"}
 
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found.")
 
@@ -310,6 +332,11 @@ async def link_external_identity(
     link_in: IdentityLinkRequest,
     profile: Annotated[UserPermissionProfile, Depends(get_current_user)],
 ) -> ExternalIdentity:
+    if not profile.is_org_admin and link_in.user_id != profile.user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only organization admins can link external identities for other users.",
+        )
     return IdentityService.link_external_identity(
         user_id=link_in.user_id,
         organization_id=profile.organization_id,

@@ -2,7 +2,7 @@
 
 > **Standard:** Enterprise Architecture & Technical Documentation Index  
 > **Master Revision:** 2026.1  
-> **Root Hub:** [README.md](file:///c:/Users/adity/OneDrive/Personal%20Vault/Desktop/Kairo/README.md) | [ARCHITECTURE.md](file:///c:/Users/adity/OneDrive/Personal%20Vault/Desktop/Kairo/ARCHITECTURE.md) | [SECURITY.md](file:///c:/Users/adity/OneDrive/Personal%20Vault/Desktop/Kairo/SECURITY.md) | [AGENTS.md](file:///c:/Users/adity/OneDrive/Personal%20Vault/Desktop/Kairo/AGENTS.md)
+> **Root Hub:** [README.md](file:///c:/Users/adity/OneDrive/Personal%20Vault/Desktop/Kairo/README.md) | [ARCHITECTURE.md](file:///c:/Users/adity/OneDrive/Personal%20Vault/Desktop/Kairo/ARCHITECTURE.md) | [AGENTS.md](file:///c:/Users/adity/OneDrive/Personal%20Vault/Desktop/Kairo/AGENTS.md)
 
 ---
 

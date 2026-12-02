@@ -203,10 +203,10 @@ def test_backfill_live_crawlers_with_mocked_http(monkeypatch: Any) -> None:
             })
         return MockResp(404, {})
 
-    monkeypatch.setenv("GITHUB_TOKEN", "ghp_test")
-    monkeypatch.setenv("JIRA_BASE_URL", "https://snapmeet.atlassian.net")
-    monkeypatch.setenv("JIRA_EMAIL", "bot@snapmeet.com")
-    monkeypatch.setenv("JIRA_API_TOKEN", "jira_test")
+    monkeypatch.setattr(get_settings(), "GITHUB_TOKEN", "ghp_test")
+    monkeypatch.setattr(get_settings(), "JIRA_BASE_URL", "https://snapmeet.atlassian.net")
+    monkeypatch.setattr(get_settings(), "JIRA_EMAIL", "bot@snapmeet.com")
+    monkeypatch.setattr(get_settings(), "JIRA_API_TOKEN", "jira_test")
     monkeypatch.setattr(get_settings(), "SLACK_BOT_TOKEN", "xoxb-test")
     monkeypatch.setattr(httpx.Client, "get", mock_get)
 

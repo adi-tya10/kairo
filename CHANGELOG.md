@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.2] - 2026-12-02
+
+### Security & Access Control
+- **Tenant & Repo ACL Hardening (`apps/api/app/services/acl.py`, `apps/api/app/api/v1/context.py`):** Closed cross-tenant repository access bypass for org admins in `PreRetrievalACL.filter_authorized_repos` by validating explicit org ownership (`org_repos` / `allowed_repo_ids` / matching tenant namespace).
+- **GDPR & Identity Cross-Tenant Isolation (`apps/api/app/services/gdpr_erasure.py`, `apps/api/app/services/identity_service.py`, `apps/api/app/api/v1/identity.py`):** Scoped `GDPRErasureService.erase_user` user lookup, `team_members` deletion (by org team IDs), and in-memory cleanup strictly to `organization_id` (returning `404` on cross-org targets); enforced tenant & caller RBAC guards on `add_user_to_team`, `link_external_identity`, and `PATCH /identity/members/{user_id}/status` (validating status enum + revoking user devices on offboarding); enforced `status` checks on `POST /auth/login` (`403` for `OFFBOARDED`/`DEACTIVATED`/`SUSPENDED`/`ERASED`); persisted `allowed_repos` into `user_repo_permissions` on `accept_invitation`.
+- **Organization & Integration Endpoint RBAC (`apps/api/app/api/v1/team.py`, `apps/api/app/api/v1/sync.py`):** Restricted `/team/organizations` and `/team/organizations/{org_id}` to the caller's tenant (preserving `master_org` platform-admin visibility); enforced `require_org_admin` on all 6 tenant integration CRUD routes and `POST /sync/cloud`; enforced workspace path confinement and `PreRetrievalACL.guard_repo_access` on `POST /sync/historical`.
+- **Webhook SSRF Allowlist & Secret Hygiene (`apps/api/app/core/network.py`, `.env.example`, `apps/web/app/auth/page.tsx`, `apps/web/app/dashboard/page.tsx`):** Restricted outbound alert webhook URLs in `validate_webhook_url` to verified Slack hosts (`hooks.slack.com`, `hooks.gov.slack.com`); scrubbed the leaked `GITHUB_WEBHOOK_SECRET` from `.env.example` and removed hardcoded demo credentials from the `"Forgot password?"` button in `apps/web/app/auth/page.tsx` and hardcoded webhook secret display in `dashboard/page.tsx`; scrubbed personal email examples from `docs/05-devops-and-operations/deployment-guide.md`.
+- **HTTP Security Headers & Production Guard (`apps/api/app/main.py`, `apps/api/app/core/config.py`, `apps/web/next.config.mjs`):** Rejected `DEBUG=True` when `APP_ENV=production`; added FastAPI security headers middleware (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `CSP`, production `HSTS`) and matching Next.js `headers()` config.
+- **Dependency Vulnerability Remediation (`apps/web`, `apps/desktop`):** Upgraded `next` & `eslint-config-next` to `15.5.29` and added `pnpm-workspace.yaml` `overrides` (`cross-spawn`, `brace-expansion`, `minimatch`, `postcss`, `source-map-js`, `postcss-selector-parser`) resolving all high/critical findings in `pnpm audit`.
+
+### Fixed & Changed
+- **Fast `/health` & Bounded Redis Ping (`apps/api/app/api/v1/health.py`, `apps/api/app/core/database.py`, `apps/api/app/core/resilience.py`):** Parallelized `/health` dependency probes with bounded `1.5s` `asyncio.gather` timeouts and split `GET`/`HEAD` `operation_id`s; bounded `check_redis_health` via `asyncio.wait_for`; added shared `CircuitBreaker` in `app/core/resilience.py`.
+- **Celery Routing, Worker Config & Placeholder LLM Guard (`workers/celery_app.py`, `workers/tasks/diagram.py`, `workers/tasks/sync.py`, `workers/tasks/backfill_task.py`, `apps/api/app/services/llm_service.py`):** Registered `workers.tasks.sync` and aligned `process_diagram_document` / `process_historical_sync` task names with queue routes; migrated `backfill_task.py` provider tokens to `get_settings()`; guarded `LLMService` against placeholder API keys (`your_*`, `unset`, etc.).
+- **Database Rollbacks & Migration `008` (`db/migrations/008_user_status_and_rbac.sql`, `db/migrations/rollback/`, `graph/migrations/rollback/`):** Added additive `users.status` column + index migration `008` and down/rollback scripts for SQL migrations `001`–`008` and Cypher migrations `001`–`002`.
+- **Frontend Mobile/Responsive UX & Auth Test Route (`apps/web/app/dashboard/page.tsx`, `apps/web/app/download/page.tsx`, `apps/web/package.json`, `apps/desktop/index.html`):** Added responsive mobile navigation drawer and authenticated `triggerToolTest` (paired with `POST /api/v1/team/{org_id}/webhooks/{provider}/test`); fixed `360px` viewport clipping on `/download`; added `type-check` and `test` scripts in `apps/web/package.json`; added `<link rel="icon">` in `apps/desktop/index.html`; cleaned duplicate `/diagrams/parse` docs conflict and synced `AGENTS.md` / `local-development.md` commands.
+
+---
+
 ## [1.3.1] - 2026-12-01
 
 ### Added

@@ -94,7 +94,8 @@ async def get_organization(
 ) -> OrganizationResponse:
     """Fetches an organization record from PostgreSQL."""
     target_id = org_id.strip().lower()
-    if not current_user.is_org_admin:
+    is_platform_admin = current_user.is_org_admin and current_user.organization_id == "master_org"
+    if not is_platform_admin:
         PreRetrievalACL.validate_tenant_access(target_id, current_user.organization_id)
     res = db.table("organizations").select("*").eq("id", target_id).execute()
     rows = _rows(res.data)
@@ -119,8 +120,11 @@ async def list_organizations(
     db: Annotated[Client, Depends(get_db)],
     current_user: Annotated[UserPermissionProfile, Depends(require_org_admin)],
 ) -> list[OrganizationResponse]:
-    """Lists all organizations from PostgreSQL."""
-    res = db.table("organizations").select("*").execute()
+    """Lists organizations visible to the authenticated admin (all for platform admin, own org otherwise)."""
+    query = db.table("organizations").select("*")
+    if current_user.organization_id != "master_org":
+        query = query.eq("id", current_user.organization_id)
+    res = query.execute()
     return [
         OrganizationResponse(
             id=str(row["id"]),
@@ -385,7 +389,7 @@ async def add_tenant_repository(
     org_id: str,
     body: AddRepoRequest,
     db: Annotated[Client, Depends(get_db)],
-    current_user: Annotated[UserPermissionProfile, Depends(get_current_user)],
+    current_user: Annotated[UserPermissionProfile, Depends(require_org_admin)],
 ) -> dict[str, Any]:
     """Registers and connects a new repository for the tenant in PostgreSQL."""
     target_org_id = org_id.strip().lower()
@@ -433,7 +437,7 @@ async def delete_tenant_repository(
     org_id: str,
     repo_id: str,
     db: Annotated[Client, Depends(get_db)],
-    current_user: Annotated[UserPermissionProfile, Depends(get_current_user)],
+    current_user: Annotated[UserPermissionProfile, Depends(require_org_admin)],
 ) -> dict[str, Any]:
     """Disconnects a repository from the tenant in PostgreSQL."""
     target_org_id = org_id.strip().lower()
@@ -451,7 +455,7 @@ async def add_tenant_slack_channel(
     org_id: str,
     body: AddChannelRequest,
     db: Annotated[Client, Depends(get_db)],
-    current_user: Annotated[UserPermissionProfile, Depends(get_current_user)],
+    current_user: Annotated[UserPermissionProfile, Depends(require_org_admin)],
 ) -> dict[str, Any]:
     """Registers an alert broadcast channel in PostgreSQL."""
     target_org_id = org_id.strip().lower()
@@ -487,7 +491,7 @@ async def delete_tenant_slack_channel(
     org_id: str,
     channel_id: str,
     db: Annotated[Client, Depends(get_db)],
-    current_user: Annotated[UserPermissionProfile, Depends(get_current_user)],
+    current_user: Annotated[UserPermissionProfile, Depends(require_org_admin)],
 ) -> dict[str, Any]:
     """Disconnects an alert channel from PostgreSQL."""
     target_org_id = org_id.strip().lower()
@@ -502,7 +506,7 @@ async def add_tenant_project_key(
     org_id: str,
     body: AddProjectRequest,
     db: Annotated[Client, Depends(get_db)],
-    current_user: Annotated[UserPermissionProfile, Depends(get_current_user)],
+    current_user: Annotated[UserPermissionProfile, Depends(require_org_admin)],
 ) -> dict[str, Any]:
     """Registers a Jira or Linear project key in PostgreSQL."""
     target_org_id = org_id.strip().lower()
@@ -539,7 +543,7 @@ async def delete_tenant_project_key(
     org_id: str,
     project_id: str,
     db: Annotated[Client, Depends(get_db)],
-    current_user: Annotated[UserPermissionProfile, Depends(get_current_user)],
+    current_user: Annotated[UserPermissionProfile, Depends(require_org_admin)],
 ) -> dict[str, Any]:
     """Disconnects a project key from PostgreSQL."""
     target_org_id = org_id.strip().lower()
@@ -550,3 +554,22 @@ async def delete_tenant_project_key(
         db.table("work_items").delete().eq("organization_id", target_org_id).eq("project_key", project_id).execute()
 
     return {"status": "deleted", "project_id": project_id}
+
+
+@router.post("/{org_id}/webhooks/{provider}/test", status_code=status.HTTP_200_OK)
+async def test_tenant_webhook(
+    org_id: str,
+    provider: Literal["github", "jira", "linear", "gitlab"],
+    payload: dict[str, Any],
+    current_user: Annotated[UserPermissionProfile, Depends(require_org_admin)],
+) -> dict[str, Any]:
+    """Authenticated admin test endpoint for verifying tenant webhook connectivity without exposing HMAC secrets in UI."""
+    target_org_id = org_id.strip().lower()
+    PreRetrievalACL.validate_tenant_access(target_org_id, current_user.organization_id)
+
+    return {
+        "status": "ACCEPTED",
+        "provider": provider,
+        "organization_id": target_org_id,
+        "keys_received": sorted(payload.keys()),
+    }

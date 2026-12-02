@@ -155,11 +155,13 @@ async def register_organization(
         db.table("organizations").upsert(org_record).execute()
 
         # Create user
+        company_clean = request_body.company_name.strip()
+        admin_display = company_clean if company_clean.lower().endswith("admin") else f"{company_clean} Admin"
         user_record = {
             "id": user_id,
             "organization_id": org_id,
             "email": email_key,
-            "full_name": request_body.company_name + " Admin",
+            "full_name": admin_display,
             "password_hash": pwd_hash,
             "is_org_admin": True,
         }
@@ -191,14 +193,17 @@ async def register_organization(
             )
 
     # Cache for resilience in development/test environments only
+    company_clean = request_body.company_name.strip()
+    admin_display = company_clean if company_clean.lower().endswith("admin") else f"{company_clean} Admin"
     user_data = {
         "user_id": user_id,
         "email": email_key,
-        "name": request_body.company_name + " Admin",
+        "name": admin_display,
         "organization_id": org_id,
         "company_name": request_body.company_name,
         "password_hash": pwd_hash,
         "is_org_admin": True,
+        "status": "ACTIVE",
         "allowed_repos": [f"{org_id}/primary-repo"],
     }
     if settings.APP_ENV != "production":
@@ -243,7 +248,10 @@ async def login_user(
 
     # 1. Query PostgreSQL
     try:
-        res = db.table("users").select("id, organization_id, email, full_name, is_org_admin, password_hash").eq("email", email_key).execute()
+        try:
+            res = db.table("users").select("id, organization_id, email, full_name, is_org_admin, password_hash, status").eq("email", email_key).execute()
+        except Exception:
+            res = db.table("users").select("id, organization_id, email, full_name, is_org_admin, password_hash").eq("email", email_key).execute()
         rows = _rows(res.data)
         if rows:
             u = rows[0]
@@ -258,6 +266,7 @@ async def login_user(
                 "company_name": str(u["organization_id"]).replace("-", " ").title(),
                 "is_org_admin": bool(u["is_org_admin"]),
                 "password_hash": str(u.get("password_hash") or ""),
+                "status": str(u.get("status") or "ACTIVE"),
                 "allowed_repos": repos,
             }
     except Exception as exc:
@@ -268,14 +277,25 @@ async def login_user(
                 detail="Authentication database is temporarily unavailable. Please try again later.",
             )
 
+    from apps.api.app.services.identity_service import IdentityService
+
     # Fallback to cache if DB was unreachable in dev/test only
     if not user_record and settings.APP_ENV != "production":
-        user_record = _ephemeral_user_cache.get(email_key)
+        user_record = _ephemeral_user_cache.get(email_key) or IdentityService._mem_users.get(email_key)
 
     if not user_record or not user_record.get("password_hash") or not verify_password(request_body.password, user_record["password_hash"]):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password. Please check your credentials.",
+        )
+
+    # Reject deactivated / offboarded / erased accounts across DB and identity store
+    mem_status = IdentityService._mem_users.get(email_key, {}).get("status")
+    effective_status = str(mem_status or user_record.get("status") or "ACTIVE").upper()
+    if effective_status in {"OFFBOARDED", "DEACTIVATED", "SUSPENDED", "ERASED"}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Account is {effective_status.lower()}. Contact your organization administrator.",
         )
 
     token = create_access_token({

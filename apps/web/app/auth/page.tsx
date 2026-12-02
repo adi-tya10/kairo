@@ -359,8 +359,7 @@ function AuthPageContent() {
                   <button
                     type="button"
                     onClick={() => {
-                      setEmail("admin@snapmeet.com");
-                      setPassword("KairoEnterprise2026!");
+                      setError("Password resets are managed by your Workspace Administrator. Please contact your org admin to receive a new invitation link.");
                     }}
                     className="text-[11px] text-[#3ECF8E] hover:underline cursor-pointer"
                   >

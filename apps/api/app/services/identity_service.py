@@ -6,7 +6,7 @@ from typing import Any
 
 from apps.api.app.core.config import get_settings
 from apps.api.app.core.database import get_db
-from apps.api.app.core.errors import DatabaseError, DatabaseWriteError
+from apps.api.app.core.errors import DatabaseError, DatabaseWriteError, ResourceNotFoundError
 from apps.api.app.core.logging import get_logger
 from apps.api.app.core.security import hash_password
 from packages.schemas.identity import (
@@ -224,8 +224,45 @@ class IdentityService:
         return list(teams_map.values())
 
     @classmethod
+    def _verify_user_in_org(cls, organization_id: str, user_id: str, db: Any = None) -> bool:
+        """Checks whether `user_id` belongs to `organization_id` in DB or offline identity caches."""
+        if db:
+            try:
+                res = db.table("users").select("id").eq("organization_id", organization_id).eq("id", user_id).execute()
+                if _rows(res.data):
+                    return True
+            except Exception:
+                pass
+        if any(
+            u.get("user_id") == user_id and u.get("organization_id") == organization_id
+            for u in cls._mem_users.values()
+        ):
+            return True
+        from apps.api.app.api.v1.auth import _ephemeral_user_cache
+        return any(
+            u.get("user_id") == user_id and u.get("organization_id") == organization_id
+            for u in _ephemeral_user_cache.values()
+        )
+
+    @classmethod
     def add_user_to_team(cls, organization_id: str, team_id: str, user_id: str) -> None:
         db = cls._require_db_for_write("add_user_to_team")
+
+        # Verify team belongs to organization_id (prevents cross-tenant IDOR)
+        team_found = any(t.get("id") == team_id for t in cls._mem_teams.get(organization_id, []))
+        if db and not team_found:
+            try:
+                t_res = db.table("teams").select("id").eq("organization_id", organization_id).eq("id", team_id).execute()
+                team_found = bool(_rows(t_res.data))
+            except Exception as e:
+                cls._handle_db_write_exception("add_user_to_team:verify_team", e)
+        if not team_found:
+            raise ResourceNotFoundError("Team", team_id)
+
+        # Verify target user belongs to organization_id
+        if not cls._verify_user_in_org(organization_id, user_id, db=db):
+            raise ResourceNotFoundError("User", user_id)
+
         if db:
             try:
                 db.table("team_members").upsert({"team_id": team_id, "user_id": user_id}).execute()
@@ -492,6 +529,16 @@ class IdentityService:
                         "password_hash": pwd_hash,
                         "is_org_admin": new_user["is_org_admin"],
                     }).execute()
+
+                # Persist invited allowed_repos to user_repo_permissions so login & ACL honor them
+                access_lvl = "admin" if new_user["is_org_admin"] else "write"
+                for repo_id in new_user.get("allowed_repos", []):
+                    db.table("user_repo_permissions").upsert({
+                        "organization_id": target_org,
+                        "user_id": user_id,
+                        "repo_id": repo_id,
+                        "access_level": access_lvl,
+                    }).execute()
             except Exception as e:
                 cls._handle_db_write_exception("accept_invitation:upsert_user", e)
 
@@ -688,6 +735,8 @@ class IdentityService:
         external_email: str | None = None,
     ) -> ExternalIdentity:
         db = cls._require_db_for_write("link_external_identity")
+        if not cls._verify_user_in_org(organization_id, user_id, db=db):
+            raise ResourceNotFoundError("User", user_id)
         provider_val = provider.value if hasattr(provider, "value") else str(provider)
         ident_id = f"ext_{secrets.token_hex(4)}"
 

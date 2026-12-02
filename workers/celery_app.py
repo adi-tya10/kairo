@@ -42,6 +42,7 @@ celery_app = Celery(
         "workers.tasks.diagram",
         "workers.tasks.slack_task",
         "workers.tasks.backfill_task",
+        "workers.tasks.sync",
     ],
 )
 
@@ -68,6 +69,7 @@ celery_app.conf.update(
         "workers.tasks.ingest.*": {"queue": "ingest"},
         "workers.tasks.slack_task.*": {"queue": "ingest"},
         "workers.tasks.backfill_task.*": {"queue": "ingest"},
+        "workers.tasks.sync.*": {"queue": "ingest"},
         "workers.tasks.embeddings.*": {"queue": "embeddings"},
         "workers.tasks.alerts.*": {"queue": "alerts"},
         "workers.tasks.diagram.*": {"queue": "diagram"},

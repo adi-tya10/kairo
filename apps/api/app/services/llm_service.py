@@ -19,6 +19,16 @@ class LLMService:
     and verifiable inline citation extraction.
     """
 
+    @staticmethod
+    def _is_configured_key(val: str | None) -> bool:
+        """Returns True only when an API key is a real non-placeholder credential."""
+        if not val:
+            return False
+        normalized = val.strip().lower()
+        return bool(normalized) and not normalized.startswith(
+            ("your_", "unset", "changeme", "dummy", "placeholder", "sk-placeholder")
+        )
+
     @classmethod
     async def generate_grounded_answer(
         cls,
@@ -52,7 +62,7 @@ class LLMService:
         context_body = "\n".join(formatted_context_list) if formatted_context_list else f"Repository: {repo_id} (No extra diffs)"
 
         # 2. If Groq API Key is configured, attempt Groq call (fastest inference & generous free quota)
-        if settings.GROQ_API_KEY:
+        if cls._is_configured_key(settings.GROQ_API_KEY):
             try:
                 groq_res = await cls._call_groq(
                     query=query,
@@ -78,7 +88,7 @@ class LLMService:
                 logger.warning(f"Groq API invocation failed, falling back: {e}")
 
         # 3. If Gemini API Key is configured, attempt live LLM call
-        if settings.GEMINI_API_KEY:
+        if cls._is_configured_key(settings.GEMINI_API_KEY):
             try:
                 gemini_res = await cls._call_gemini(
                     query=query,
@@ -104,7 +114,7 @@ class LLMService:
                 logger.warning(f"Gemini API invocation failed, falling back to deterministic synthesizer: {e}")
 
         # 3. If OpenAI API Key is configured, attempt OpenAI call
-        if settings.OPENAI_API_KEY:
+        if cls._is_configured_key(settings.OPENAI_API_KEY):
             try:
                 openai_res = await cls._call_openai(
                     query=query,

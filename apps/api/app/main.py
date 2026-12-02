@@ -1,8 +1,10 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.responses import Response
 
 from apps.api.app.api.v1.health import router as health_router
 from apps.api.app.api.v1.router import api_v1_router
@@ -70,15 +72,36 @@ app.add_middleware(
 # Exception handlers
 app.add_exception_handler(KairoError, kairo_exception_handler)
 
+
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next: Any) -> Response:
+    """Attaches strict OWASP HTTP security headers to all API responses."""
+    response: Response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+    if not request.url.path.startswith(("/docs", "/redoc", "/openapi.json")):
+        response.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+    if settings.APP_ENV.lower() == "production":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
+
 # Include v1 Router
 app.include_router(api_v1_router, prefix=settings.API_V1_STR)
 app.include_router(health_router)  # Root level /health convenience mount
 
 
-@app.api_route("/", methods=["GET", "HEAD"])
+@app.get("/", operation_id="root_get")
 async def root() -> dict[str, str]:
     return {
         "engine": "KAIRO Work Continuity Engine",
         "status": "operational",
         "docs": "/docs",
     }
+
+
+@app.head("/", operation_id="root_head", include_in_schema=False)
+async def root_head() -> dict[str, str]:
+    return await root()

@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from apps.api.app.core.config import get_settings
 from apps.api.app.core.database import get_supabase_client
-from apps.api.app.core.security import get_current_user
+from apps.api.app.core.security import get_current_user, require_org_admin
 from apps.api.app.services.acl import PreRetrievalACL
 from apps.api.app.services.cold_start import ColdStartIngestionService
 from packages.schemas.permissions import UserPermissionProfile
@@ -64,15 +64,21 @@ async def trigger_historical_sync(
     """
     PreRetrievalACL.validate_tenant_access(request_body.organization_id, current_user.organization_id)
 
-    # Path traversal and existence hardening
+    # Path traversal, workspace confinement, and repo ACL hardening
     raw_path = request_body.repo_path.strip()
-    if ".." in raw_path:
+    if ".." in raw_path or Path(raw_path).is_absolute():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Path traversal sequences ('..') are strictly forbidden in repo_path.",
+            detail="Path traversal sequences ('..') and absolute paths are forbidden in repo_path.",
         )
 
-    p = Path(raw_path).resolve()
+    workspace_root = Path.cwd().resolve()
+    p = (workspace_root / raw_path).resolve()
+    if not p.is_relative_to(workspace_root):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="repo_path must remain inside the authorized workspace directory.",
+        )
     if not p.exists():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -80,6 +86,10 @@ async def trigger_historical_sync(
         )
 
     repo_name = request_body.repo_name or p.name
+    if request_body.repo_name:
+        PreRetrievalACL.guard_repo_access(request_body.repo_name, current_user)
+    elif not current_user.is_org_admin:
+        PreRetrievalACL.guard_repo_access(f"{request_body.organization_id}/{repo_name}", current_user)
 
     commits = ColdStartIngestionService.ingest_local_git_history(
         repo_path=p,
@@ -102,7 +112,7 @@ async def trigger_historical_sync(
 @router.post("/cloud", response_model=CloudBackfillResponse, status_code=status.HTTP_202_ACCEPTED)
 async def trigger_cloud_backfill(
     request_body: CloudBackfillRequest,
-    current_user: Annotated[UserPermissionProfile, Depends(get_current_user)],
+    current_user: Annotated[UserPermissionProfile, Depends(require_org_admin)],
 ) -> CloudBackfillResponse:
     """
     Initiates a 120-Day Resumable Historical Cloud Backfill job across GitHub, Jira, and Slack.

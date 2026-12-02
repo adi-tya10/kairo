@@ -412,22 +412,9 @@ All endpoints in `/team` are backed by persistent PostgreSQL tables via Supabase
 
 ---
 
-## 12. Architecture Diagram Parsing (`/diagrams`)
+## 12. Planned Roadmap: Binary Diagram Image Upload (`/diagrams/upload`)
 
-* **Path:** `POST /api/v1/diagrams/parse`
-* **Header:** `Authorization: Bearer <token>`
-* **Content-Type:** `multipart/form-data`
-* **Status Code:** `202 Accepted`
-* **Security Gate:** Enforces `Depends(get_current_user)` authentication and tenant-scoped task dispatch.
-* **Form Fields:**
-  - `file`: Diagram image file (PNG / JPEG)
-  - `organization_id`: Target tenant identifier
-* **Response:**
-  ```json
-  {
-    "task_id": "c1f7b0e2-8924-4d87-9bc6-e24c45b84931",
-    "status": "PROCESSING",
-    "message": "Diagram uploaded and queued for visual dependency extraction."
-  }
-  ```
+* **Status:** Planned future extension (not yet mounted; active synchronous/structured parsing uses Section 6 `POST /api/v1/diagrams/parse`).
+* **Planned Path:** `POST /api/v1/diagrams/upload` (`multipart/form-data`, `202 Accepted`)
+* **Planned Form Fields:** `file` (PNG/JPEG image), `organization_id` (target tenant identifier).
 
